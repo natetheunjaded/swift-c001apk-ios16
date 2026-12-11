@@ -79,7 +79,7 @@ public struct HomeView: View {
                 geo.safeAreaInsets.bottom
             } action: { newBottom in
                 currentSafeAreaBottom = newBottom
-                if appState.homeNavigationPath.isEmpty && !appState.compatIsTabBarHidden(for: .home) && !isHoldingTabInsetForReturn {
+                if appState.homeNavigationPath.isEmpty && !appState.isTabBarHidden(for: .home) && !isHoldingTabInsetForReturn {
                     lastRootBottomInset = newBottom
                 }
                 if isHoldingTabInsetForReturn && newBottom >= lastRootBottomInset - 2 {
@@ -88,7 +88,7 @@ public struct HomeView: View {
                     isHoldingTabInsetForReturn = false
                 }
             }
-            .onChange(of: appState.compatIsTabBarHidden(for: .home)) { isHidden in
+            .onChange(of: appState.isTabBarHidden(for: .home)) { isHidden in
                 let wasHidden = previousTabBarHiddenForHome
                 previousTabBarHiddenForHome = isHidden
                 if wasHidden && !isHidden {
@@ -108,7 +108,7 @@ public struct HomeView: View {
             .overlay(alignment: .bottomTrailing) {
                 if !appState.settings.hideHomePublishButton {
                     let navNotEmpty = !appState.homeNavigationPath.isEmpty
-                    let tabHidden = appState.compatIsTabBarHidden(for: .home)
+                    let tabHidden = appState.isTabBarHidden(for: .home)
                     let shouldPreserveTabInset = navNotEmpty || isHoldingTabInsetForReturn || tabHidden
                     let missingTabInset = shouldPreserveTabInset ? max(0, lastRootBottomInset - currentSafeAreaBottom) : 0
                     HomePublishFAB(fabState: fabState) {
