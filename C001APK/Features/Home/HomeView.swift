@@ -36,6 +36,11 @@ public struct HomeView: View {
         "\(appState.isSessionBootstrapped)|\(appState.settings.onboardingCompleted)"
     }
 
+    private var accountAvatarsTaskID: String {
+        let entries = appState.accounts.accounts.map { "\($0.uid)|\($0.avatar)" }
+        return entries.joined(separator: ",")
+    }
+
     public var body: some View {
         let displayTabs: [HomeDisplayTab] = appState.settings.homeTabConfig.visibleDisplayTabs
         let resolvedInitialTab: HomeDisplayTab = {
@@ -206,7 +211,7 @@ public struct HomeView: View {
                     fabState.syncForActivePage(pageID: pageID(for: activeDisplayTab))
                 }
             }
-            .task(id: appState.accounts.accounts.map { "\($0.uid)|\($0.avatar)" }.joined(separator: ",")) {
+            .task(id: accountAvatarsTaskID) {
                 for account in appState.accounts.accounts where !account.avatar.isEmpty {
                     if let cached = ImagePipeline.cachedImageSync(urlString: account.avatar, maxPixelSize: 120)
                         ?? ImagePipeline.cachedAnyImageSync(urlString: account.avatar) {
