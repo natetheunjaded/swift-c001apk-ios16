@@ -29,7 +29,11 @@ public struct HomeView: View {
     }
 
     private var homeLoadTaskID: String {
-        "\(appState.isSessionBootstrapped)|\(appState.settings.onboardingCompleted)|\(appState.sessionVersion)|\(appState.settings.enableCloudFollowLoad)|\(activeDisplayTab.id)|\(followViewModel.segment.rawValue)"
+        "\(appState.isSessionBootstrapped)|\(appState.settings.onboardingCompleted)|\(appState.sessionVersion)|\(appState.settings.enableCloudFollowLoad)|\(selectedDisplayTab?.id ?? "")|\(followViewModel.segment.rawValue)"
+    }
+
+    private var sessionSyncTaskID: String {
+        "\(appState.isSessionBootstrapped)|\(appState.settings.onboardingCompleted)"
     }
 
     public var body: some View {
@@ -228,7 +232,7 @@ public struct HomeView: View {
                     pendingAlignmentTab = nil
                 }
             }
-            .task(id: "\(appState.isSessionBootstrapped)|\(appState.settings.onboardingCompleted)") {
+            .task(id: sessionSyncTaskID) {
                 guard appState.isSessionBootstrapped,
                       appState.settings.onboardingCompleted,
                       !appState.didSyncServerTabsThisLaunch else { return }
