@@ -23,7 +23,6 @@ public struct MediaViewerView: View {
     @State private var showControls = true
     @State private var loopLivePhoto = false
     @State private var replayLiveToken = 0
-    @State private var previousReplayTrigger = 0
     @State private var contrastByIndex: [Int: MediaContrastState] = [:]
     @State private var hdrByIndex: [Int: Bool] = [:]
     @State private var liveByIndex: [Int: Bool] = [:]
@@ -98,7 +97,7 @@ public struct MediaViewerView: View {
                     .compatScrollTargetLayout()
                 }
                 .compatScrollTargetBehavior(.paging)
-                .scrollPosition(id: $scrolledIndex)
+                .compatScrollPosition(id: $scrolledIndex)
                 .ignoresSafeArea(.all)
                 .onChange(of: scrolledIndex) { newValue in
                     if let newValue, (0..<presentation.items.count).contains(newValue), newValue != currentIndex {
@@ -499,6 +498,7 @@ private struct MediaPageItemView: View {
 
     @EnvironmentObject private var appState: AppState
     @State private var loadedResult: LoadedImageResult?
+    @State private var previousReplayTrigger = 0
     @State private var liveVideoURL: URL?
     @State private var showLiveVideo = false
     @State private var videoReadyForDisplay = false
@@ -673,7 +673,7 @@ private struct MediaPageItemView: View {
                     if decoded == nil, let image = UIImage(data: payload.data) {
                         decoded = LoadedImageResult(
                             image: image,
-                            hasHDRGainMap: image.isHighDynamicRange,
+                            hasHDRGainMap: image.compatIsHighDynamicRange,
                             pixelSize: image.size
                         )
                     }

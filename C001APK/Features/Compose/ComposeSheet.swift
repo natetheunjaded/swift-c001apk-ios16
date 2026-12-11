@@ -418,7 +418,7 @@ public struct ComposeSheet: View {
                     EmojiPickerView(width: 316, height: 276) { name in
                         viewModel.text += name
                     }
-                    .presentationCompactAdaptation(.popover)
+                    .compatPresentationCompactAdaptationPopover()
                 }
 
                 Button {
@@ -441,7 +441,7 @@ public struct ComposeSheet: View {
                         viewModel.text += insertion
                         showMentionUserPopover = false
                     }
-                    .presentationCompactAdaptation(.popover)
+                    .compatPresentationCompactAdaptationPopover()
                 }
 
                 Button {
@@ -464,7 +464,7 @@ public struct ComposeSheet: View {
                         viewModel.text += insertion
                         showMentionTopicPopover = false
                     }
-                    .presentationCompactAdaptation(.popover)
+                    .compatPresentationCompactAdaptationPopover()
                 }
 
                 Spacer()

@@ -193,7 +193,7 @@ public struct ReplyThreadSheet: View {
         }
         .presentationDetents([.medium, .large], selection: $sheetDetent)
         .presentationDragIndicator(.visible)
-        .presentationContentInteraction(.scrolls)
+        .compatPresentationContentInteractionScrolls()
     }
 
     private func sectionHeader(_ text: String) -> some View {

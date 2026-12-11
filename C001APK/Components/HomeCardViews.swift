@@ -920,7 +920,7 @@ struct LinkBarRowView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 2)
         }
-        .scrollClipDisabled()
+        .compatScrollClipDisabled()
     }
 }
 
@@ -960,7 +960,7 @@ struct GoodsStripView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
-        .scrollClipDisabled()
+        .compatScrollClipDisabled()
     }
 }
 
@@ -1000,7 +1000,7 @@ struct LivesStripView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
-        .scrollClipDisabled()
+        .compatScrollClipDisabled()
     }
 }
 

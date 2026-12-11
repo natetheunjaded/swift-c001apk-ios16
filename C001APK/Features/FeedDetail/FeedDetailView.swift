@@ -531,7 +531,7 @@ public struct FeedDetailView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .sensoryFeedback(.impact(flexibility: .soft), trigger: feed.isLiked)
+                    .compatSensoryFeedback(.impactSoft, trigger: feed.isLiked)
                     .accessibilityLabel("点赞")
 
                     Button {

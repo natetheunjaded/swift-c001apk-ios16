@@ -148,8 +148,8 @@ public struct UserDetailView: View {
                         .compatScrollTargetLayout()
                     }
                     .compatScrollTargetBehavior(.paging)
-                    .scrollPosition(id: $scrolledTab)
-                    .scrollClipDisabled()
+                    .compatScrollPosition(id: $scrolledTab)
+                    .compatScrollClipDisabled()
                     }
 
                 PinnedEntityHeaderOverlay(
@@ -638,7 +638,7 @@ public struct UserDetailView: View {
                 }
             }
         )
-        .sensoryFeedback(.impact(weight: .medium), trigger: secretFollowFeedbackTrigger)
+        .compatSensoryFeedback(.impactMedium, trigger: secretFollowFeedbackTrigger)
     }
 
     @ViewBuilder

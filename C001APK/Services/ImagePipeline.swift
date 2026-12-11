@@ -78,7 +78,7 @@ public actor ImagePipeline {
         guard let normalized = normalizedURLStatic(urlString, preserveHTTP: preserveHTTP) else { return nil }
         let cacheKey = makeKeyStatic(url: normalized.absoluteString, maxPixelSize: maxPixelSize, preferHDR: preferHDR) as NSString
         guard let cached = memoryStore.images.object(forKey: cacheKey) else { return nil }
-        let isHDR = memoryStore.hdrFlags.object(forKey: normalized.absoluteString as NSString)?.boolValue ?? cached.isHighDynamicRange
+        let isHDR = memoryStore.hdrFlags.object(forKey: normalized.absoluteString as NSString)?.boolValue ?? cached.compatIsHighDynamicRange
         return LoadedImageResult(image: cached, hasHDRGainMap: isHDR, pixelSize: cached.size)
     }
 
@@ -88,7 +88,7 @@ public actor ImagePipeline {
         guard let normalized = normalizedURLStatic(urlString, preserveHTTP: preserveHTTP) else { return nil }
         let urlKey = normalized.absoluteString as NSString
         if let direct = memoryStore.latestByURL.object(forKey: urlKey) {
-            let isHDR = memoryStore.hdrFlags.object(forKey: urlKey)?.boolValue ?? direct.isHighDynamicRange
+            let isHDR = memoryStore.hdrFlags.object(forKey: urlKey)?.boolValue ?? direct.compatIsHighDynamicRange
             return LoadedImageResult(image: direct, hasHDRGainMap: isHDR, pixelSize: direct.size)
         }
         return nil
@@ -135,7 +135,7 @@ public actor ImagePipeline {
         let cacheKey = makeKey(url: normalized.absoluteString, maxPixelSize: maxPixelSize, preferHDR: preferHDR) as NSString
 
         if let cached = memoryCache.object(forKey: cacheKey) {
-            let isHDR = hdrFlagCache.object(forKey: normalized.absoluteString as NSString)?.boolValue ?? cached.isHighDynamicRange
+            let isHDR = hdrFlagCache.object(forKey: normalized.absoluteString as NSString)?.boolValue ?? cached.compatIsHighDynamicRange
             return LoadedImageResult(image: cached, hasHDRGainMap: isHDR, pixelSize: cached.size)
         }
 
@@ -652,17 +652,22 @@ public actor ImagePipeline {
         var resolvedHDR = hasGainMap
 
         if preferHDR {
-            var config = UIImageReader.Configuration()
-            config.prefersHighDynamicRange = true
-            if let maxPixelSize, maxPixelSize > 0 {
-                config.preferredThumbnailSize = CGSize(width: maxPixelSize, height: maxPixelSize)
-            }
-            let reader = UIImageReader(configuration: config)
-            if let decoded = reader.image(data: data) {
-                uiImage = decoded
-                if decoded.isHighDynamicRange {
-                    resolvedHDR = true
+            if #available(iOS 17, *) {
+                var config = UIImageReader.Configuration()
+                config.prefersHighDynamicRange = true
+                if let maxPixelSize, maxPixelSize > 0 {
+                    config.preferredThumbnailSize = CGSize(width: maxPixelSize, height: maxPixelSize)
                 }
+                let reader = UIImageReader(configuration: config)
+                if let decoded = reader.image(data: data) {
+                    uiImage = decoded
+                    if decoded.compatIsHighDynamicRange {
+                        resolvedHDR = true
+                    }
+                }
+            } else {
+                // iOS 16: UIImage(data:) 不支持 HDR gain map 解码，走普通路径
+                uiImage = UIImage(data: data)
             }
         }
 
@@ -703,7 +708,7 @@ public actor ImagePipeline {
         }
 
         guard var finalImage = uiImage else { return nil }
-        if finalImage.isHighDynamicRange {
+        if finalImage.compatIsHighDynamicRange {
             resolvedHDR = true
             Self.memoryStore.hdrFlags.setObject(NSNumber(value: true), forKey: urlString as NSString)
         } else if let prepared = finalImage.preparingForDisplay() {

@@ -10,8 +10,8 @@ public final class BlacklistStore : ObservableObject {
     @Published public private(set) var blockedUsers: [String] = []
     @Published public private(set) var blockedTopics: [String] = []
 
-    @Published public var blockedUserSet: Set<String> { Set(blockedUsers) }
-    @Published public var blockedTopicSet: Set<String> { Set(blockedTopics) }
+    public var blockedUserSet: Set<String> { Set(blockedUsers) }
+    public var blockedTopicSet: Set<String> { Set(blockedTopics) }
 
     public init() {
         blockedUsers = defaults.stringArray(forKey: Self.userKey) ?? []

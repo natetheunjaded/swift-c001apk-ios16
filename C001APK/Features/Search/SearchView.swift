@@ -42,7 +42,7 @@ public struct SearchView: View {
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: searchPrompt
         )
-        .searchPresentationToolbarBehavior(.avoidHidingContent)
+        .compatSearchPresentationToolbarBehavior()
         .onSubmit(of: .search) {
             Task {
                 await viewModel.submitSearch(
@@ -212,7 +212,7 @@ public struct SearchView: View {
                         .padding(.vertical, 8)
                     }
                 }
-                .scrollClipDisabled()
+                .compatScrollClipDisabled()
                 .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
 
                 if viewModel.category == .all {
@@ -240,7 +240,7 @@ public struct SearchView: View {
                             .padding(.vertical, 8)
                         }
                     }
-                    .scrollClipDisabled()
+                    .compatScrollClipDisabled()
                     .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
                 }
             }
@@ -468,8 +468,8 @@ public struct SearchView: View {
             .compatScrollTargetLayout()
         }
         .compatScrollTargetBehavior(.paging)
-        .scrollPosition(id: $scrolledCategory)
-        .scrollClipDisabled()
+        .compatScrollPosition(id: $scrolledCategory)
+        .compatScrollClipDisabled()
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .onAppear {
             if scrolledCategory != viewModel.category {
@@ -618,7 +618,7 @@ public struct ScopedSearchView: View {
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: searchPrompt
         )
-        .searchPresentationToolbarBehavior(.avoidHidingContent)
+        .compatSearchPresentationToolbarBehavior()
         .onSubmit(of: .search) {
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             Task {
@@ -718,7 +718,7 @@ public struct ScopedSearchView: View {
                         .padding(.vertical, 8)
                     }
                 }
-                .scrollClipDisabled()
+                .compatScrollClipDisabled()
                 .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
             }
 
@@ -747,7 +747,7 @@ public struct ScopedSearchView: View {
                         .padding(.vertical, 8)
                     }
                 }
-                .scrollClipDisabled()
+                .compatScrollClipDisabled()
                 .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
             }
 
@@ -813,8 +813,8 @@ public struct ScopedSearchView: View {
             .compatScrollTargetLayout()
         }
         .compatScrollTargetBehavior(.paging)
-        .scrollPosition(id: $scrolledFilter)
-        .scrollClipDisabled()
+        .compatScrollPosition(id: $scrolledFilter)
+        .compatScrollClipDisabled()
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .onAppear {
             if scrolledFilter != viewModel.feedFilter {

@@ -101,10 +101,6 @@ public struct InAppWebView: View {
             autoThemeColorEnabled ? (sampledNavColor ?? Color(.systemBackground)) : Color(.systemBackground),
             for: .navigationBar
         )
-        .toolbarBackgroundVisibility(
-            autoThemeColorEnabled && sampledNavColor != nil ? .visible : .automatic,
-            for: .navigationBar
-        )
         .toolbarColorScheme(
             autoThemeColorEnabled ? (sampledNavIsDark.map { $0 ? .dark : .light }) : nil,
             for: .navigationBar
@@ -253,7 +249,7 @@ public struct InAppWebView: View {
             }
         }
         #if canImport(Translation)
-        .translationPresentation(isPresented: $showTranslationSheet, text: translationSourceText)
+        .modifier(CompatTranslationPresentation(isPresented: $showTranslationSheet, text: translationSourceText))
         #endif
         .onChange(of: autoThemeColorEnabled) { enabled in
             if !enabled {

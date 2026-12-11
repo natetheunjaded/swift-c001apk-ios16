@@ -596,9 +596,6 @@ public struct ChatThreadView: View {
                 .padding(.top, 10)
                 .frame(maxWidth: .infinity, alignment: .top)
             }
-            .defaultScrollAnchor(.top, for: .alignment)
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
             .scrollDismissesKeyboard(.interactively)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -626,7 +623,7 @@ public struct ChatThreadView: View {
                     }
                 }
             }
-            .safeAreaBar(edge: .bottom, spacing: 0) {
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 composerBar
             }
         }
@@ -1047,7 +1044,7 @@ public struct ChatThreadView: View {
                     EmojiPickerView(width: 316, height: 276) { name in
                         draftText += name
                     }
-                    .presentationCompactAdaptation(.popover)
+                    .compatPresentationCompactAdaptationPopover()
                 }
 
                 TextField("发私信…", text: $draftText, axis: .vertical)

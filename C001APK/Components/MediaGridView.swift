@@ -1179,7 +1179,7 @@ public struct MediaContextMenuPreview: View {
         if let cached {
             resolvedInitial = cached
         } else if let initialImage {
-            let hasHDR = initialImage.isHighDynamicRange || ImagePipeline.cachedHDRFlagSync(urlString: item.sourceUrl)
+            let hasHDR = initialImage.compatIsHighDynamicRange || ImagePipeline.cachedHDRFlagSync(urlString: item.sourceUrl)
             resolvedInitial = LoadedImageResult(
                 image: initialImage,
                 hasHDRGainMap: hasHDR,
@@ -1308,7 +1308,7 @@ public struct MediaContextMenuPreview: View {
                                 .aspectRatio(contentMode: .fill)
                                 .frame(width: liveWidth, height: liveHeight)
                                 .clipped()
-                                .allowedDynamicRange((!isDismissing && showHDR) ? .high : .standard)
+                                .compatAllowedDynamicRange((!isDismissing && showHDR) ? .high : .standard)
                         }
 
                         if !isDismissing, let liveVideoURL, showLiveVideo {

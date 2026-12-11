@@ -1535,8 +1535,8 @@ public struct UserRepliesListView: View {
             .compatScrollTargetLayout()
         }
         .compatScrollTargetBehavior(.paging)
-        .scrollPosition(id: $scrolledTab)
-        .scrollClipDisabled()
+        .compatScrollPosition(id: $scrolledTab)
+        .compatScrollClipDisabled()
         .c001PageBackground()
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)

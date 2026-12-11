@@ -61,9 +61,9 @@ public struct RemoteImageView: View {
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
                 if shouldHDR && activeLoaded.hasHDRGainMap {
-                    base.allowedDynamicRange(.high)
+                    base.compatAllowedDynamicRange(.high)
                 } else {
-                    base.allowedDynamicRange(.standard)
+                    base.compatAllowedDynamicRange(.standard)
                 }
             } else if didFail {
                 Color(.secondarySystemFill)

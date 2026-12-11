@@ -66,7 +66,7 @@ public struct HomeView: View {
                 geo.safeAreaInsets.bottom
             } action: { newBottom in
                 currentSafeAreaBottom = newBottom
-                if appState.homeNavigationPath.isEmpty && !appState.isTabBarHidden(for: .home) && !isHoldingTabInsetForReturn {
+                if appState.homeNavigationPath.isEmpty && !appState.compatIsTabBarHidden(for: .home) && !isHoldingTabInsetForReturn {
                     lastRootBottomInset = newBottom
                 }
                 if isHoldingTabInsetForReturn && newBottom >= lastRootBottomInset - 2 {
@@ -75,7 +75,7 @@ public struct HomeView: View {
                     isHoldingTabInsetForReturn = false
                 }
             }
-            .onChange(of: appState.isTabBarHidden(for: .home)) { isHidden in
+            .onChange(of: appState.compatIsTabBarHidden(for: .home)) { isHidden in
                 let wasHidden = previousTabBarHiddenForHome
                 previousTabBarHiddenForHome = isHidden
                 if wasHidden && !isHidden {
@@ -94,7 +94,7 @@ public struct HomeView: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 if !appState.settings.hideHomePublishButton {
-                    let shouldPreserveTabInset = !appState.homeNavigationPath.isEmpty || isHoldingTabInsetForReturn || appState.isTabBarHidden(for: .home)
+                    let shouldPreserveTabInset = !appState.homeNavigationPath.isEmpty || isHoldingTabInsetForReturn || appState.compatIsTabBarHidden(for: .home)
                     let missingTabInset = shouldPreserveTabInset ? max(0, lastRootBottomInset - currentSafeAreaBottom) : 0
                     HomePublishFAB(fabState: fabState) {
                         if appState.accounts.isLoggedIn {
@@ -319,8 +319,8 @@ public struct HomeView: View {
                 .compatScrollTargetLayout()
             }
             .compatScrollTargetBehavior(.paging)
-            .scrollPosition(id: $scrolledDisplayTab)
-            .scrollClipDisabled()
+            .compatScrollPosition(id: $scrolledDisplayTab)
+            .compatScrollClipDisabled()
             }
     }
 
@@ -504,7 +504,7 @@ public struct HomeView: View {
                 avatarLongPressHapticTick &+= 1
             }
         )
-        .sensoryFeedback(.impact(weight: .medium), trigger: avatarLongPressHapticTick)
+        .compatSensoryFeedback(.impactMedium, trigger: avatarLongPressHapticTick)
         .accessibilityLabel(appState.accounts.isLoggedIn ? "个人主页" : "登录")
     }
 

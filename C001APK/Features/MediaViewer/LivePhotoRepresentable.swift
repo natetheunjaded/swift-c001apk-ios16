@@ -254,7 +254,9 @@ public struct ZoomableImageScrollView: UIViewRepresentable {
 
         let imageView = UIImageView(image: image)
         imageView.contentMode = .scaleAspectFit
-        imageView.preferredImageDynamicRange = preferHDR ? .high : .standard
+        if #available(iOS 17, *) {
+            imageView.preferredImageDynamicRange = preferHDR ? .high : .standard
+        }
         imageView.frame = scroll.bounds
         scroll.addSubview(imageView)
         scroll.zoomedImageView = imageView
@@ -275,7 +277,9 @@ public struct ZoomableImageScrollView: UIViewRepresentable {
 
     public func updateUIView(_ uiView: ZoomContainerScrollView, context: Context) {
         context.coordinator.onSingleTap = onSingleTap
-        context.coordinator.imageView?.preferredImageDynamicRange = preferHDR ? .high : .standard
+        if #available(iOS 17, *) {
+            context.coordinator.imageView?.preferredImageDynamicRange = preferHDR ? .high : .standard
+        }
 
         if let animatedGIFData {
             let currentHash = animatedGIFData.hashValue

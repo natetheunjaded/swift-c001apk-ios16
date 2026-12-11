@@ -33,7 +33,7 @@ func compatGlass<Content: View, S: Shape>(
             .background(.ultraThinMaterial, in: shape)
             .clipShape(shape)
             .overlay {
-                shape.strokeBorder(Color.white.opacity(interactive ? 0.20 : 0.12), lineWidth: 0.5)
+                shape.stroke(Color.white.opacity(interactive ? 0.20 : 0.12), lineWidth: 0.5)
             }
     }
 }
@@ -176,3 +176,66 @@ extension View {
     }
 }
 
+
+// MARK: - ContentUnavailableView builder 形态降级
+
+/// 对应 `ContentUnavailableView { label } description: {} actions: {}` 的调用形态。
+struct CompatContentUnavailableViewBuilder<LabelContent: View, DescriptionContent: View, ActionsContent: View>: View {
+    let label: LabelContent
+    let description: DescriptionContent
+    let actions: ActionsContent
+
+    @ViewBuilder
+    init(
+        @ViewBuilder label: () -> LabelContent,
+        @ViewBuilder description: () -> DescriptionContent,
+        @ViewBuilder actions: () -> ActionsContent
+    ) {
+        self.label = label()
+        self.description = description()
+        self.actions = actions()
+    }
+
+    @ViewBuilder
+    init(
+        @ViewBuilder label: () -> LabelContent,
+        @ViewBuilder description: () -> DescriptionContent
+    ) where ActionsContent == EmptyView {
+        self.label = label()
+        self.description = description()
+        self.actions = EmptyView()
+    }
+
+    var body: some View {
+        if #available(iOS 17, *) {
+            ContentUnavailableView {
+                label
+            } description: {
+                description
+            } actions: {
+                actions
+            }
+        } else {
+            VStack(spacing: 14) {
+                label
+                description
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                actions
+            }
+            .padding(32)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+extension CompatContentUnavailableView {
+    static func search(text: String) -> CompatContentUnavailableView {
+        CompatContentUnavailableView(
+            text.isEmpty ? "没有搜索结果" : "没有找到“\(text)”",
+            systemImage: "magnifyingglass",
+            description: "试试其它关键词，或检查拼写。"
+        )
+    }
+}

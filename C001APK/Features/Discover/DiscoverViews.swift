@@ -164,8 +164,8 @@ public struct TopicDetailView: View {
                                 .compatScrollTargetLayout()
                             }
                             .compatScrollTargetBehavior(.paging)
-                            .scrollPosition(id: $scrolledTabID)
-                            .scrollClipDisabled()
+                            .compatScrollPosition(id: $scrolledTabID)
+                            .compatScrollClipDisabled()
                             .onAppear {
                                 var tx = Transaction(animation: nil)
                                 tx.disablesAnimations = true
@@ -885,8 +885,8 @@ public struct ProductDetailView: View {
                                 .compatScrollTargetLayout()
                             }
                             .compatScrollTargetBehavior(.paging)
-                            .scrollPosition(id: $scrolledTabID)
-                            .scrollClipDisabled()
+                            .compatScrollPosition(id: $scrolledTabID)
+                            .compatScrollClipDisabled()
                             .onAppear {
                                 var tx = Transaction(animation: nil)
                                 tx.disablesAnimations = true
@@ -1794,7 +1794,7 @@ public struct AppDetailView: View {
             .refreshable {
                 await reload()
             }
-            .scrollClipDisabled()
+            .compatScrollClipDisabled()
             .c001PageBackground()
             .navigationTitle(app?.title.isEmpty == false ? app!.title : (initialTitle ?? ""))
             .navigationBarTitleDisplayMode(.inline)
@@ -2084,7 +2084,7 @@ public struct DyhDetailView: View {
             .refreshable {
                 await reload()
             }
-            .scrollClipDisabled()
+            .compatScrollClipDisabled()
             .c001PageBackground()
             .navigationTitle(dyh?.title.isEmpty == false ? dyh!.title : (initialTitle ?? ""))
             .navigationBarTitleDisplayMode(.inline)
@@ -2609,8 +2609,8 @@ public struct CollectionDetailView: View {
                     .compatScrollTargetLayout()
                 }
                 .compatScrollTargetBehavior(.paging)
-                .scrollPosition(id: $scrolledTabID)
-                .scrollClipDisabled()
+                .compatScrollPosition(id: $scrolledTabID)
+                .compatScrollClipDisabled()
 
                 PinnedEntityHeaderOverlay(
                     coordinator: headerScroll,
@@ -3371,7 +3371,7 @@ public struct EventDetailView: View {
         .refreshable {
             await reload()
         }
-        .scrollClipDisabled()
+        .compatScrollClipDisabled()
         .c001PageBackground()
         .navigationTitle(event?.title.isEmpty == false ? event!.title : "活动详情")
         .navigationBarTitleDisplayMode(.inline)
@@ -3561,11 +3561,11 @@ public struct PageFeedView: View {
                             .compatScrollTargetLayout()
                         }
                         .compatScrollTargetBehavior(.paging)
-                        .scrollPosition(id: $scrolledTabID)
+                        .compatScrollPosition(id: $scrolledTabID)
                         }
                 }
             }
-            .scrollClipDisabled()
+            .compatScrollClipDisabled()
             .c001PageBackground()
             .navigationTitle(subTabs.isEmpty ? title : "")
             .navigationBarTitleDisplayMode(.inline)
@@ -4112,8 +4112,8 @@ public struct CoolPicView: View {
                 .compatScrollTargetLayout()
             }
             .compatScrollTargetBehavior(.paging)
-            .scrollPosition(id: $scrolledSort)
-            .scrollClipDisabled()
+            .compatScrollPosition(id: $scrolledSort)
+            .compatScrollClipDisabled()
             .c001PageBackground()
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
@@ -4738,8 +4738,8 @@ public struct ProductCategoryBrowserView: View {
                         .compatScrollTargetLayout()
                     }
                     .compatScrollTargetBehavior(.paging)
-                    .scrollPosition(id: $scrolledGroupID)
-                    .scrollClipDisabled()
+                    .compatScrollPosition(id: $scrolledGroupID)
+                    .compatScrollClipDisabled()
                 }
             }
             .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -4778,7 +4778,7 @@ public struct ProductCategoryBrowserView: View {
                 placement: .navigationBarDrawer(displayMode: .always),
                 prompt: "搜索品牌或数码品类"
             )
-            .searchPresentationToolbarBehavior(.avoidHidingContent)
+            .compatSearchPresentationToolbarBehavior()
             .onChange(of: scrolledGroupID) { next in
                 if let next, next != selectedGroupID {
                     selectedGroupID = next

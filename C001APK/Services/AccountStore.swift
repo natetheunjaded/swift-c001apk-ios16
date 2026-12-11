@@ -17,7 +17,7 @@ public final class AccountStore : ObservableObject {
         return accounts.first { $0.uid == activeUID && !$0.needsRelogin }
     }
 
-    @Published public var isLoggedIn: Bool { activeAccount != nil }
+    public var isLoggedIn: Bool { activeAccount != nil }
 
     public init() {
         loadFromDisk()

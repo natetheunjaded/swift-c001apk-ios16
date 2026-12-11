@@ -98,7 +98,7 @@ public struct C001NestedSurfaceModifier: ViewModifier {
 public extension View {
     @ViewBuilder
     func applyZoomSource(id: String?, in namespace: Namespace.ID?, cornerRadius: CGFloat? = nil) -> some View {
-        if let id, let namespace {
+        if #available(iOS 18, *), let id, let namespace {
             if let cornerRadius {
                 self.matchedTransitionSource(id: id, in: namespace) { configuration in
                     configuration
@@ -115,7 +115,7 @@ public extension View {
 
     @ViewBuilder
     func applyZoomCapsuleSource(id: String?, in namespace: Namespace.ID?) -> some View {
-        if let id, let namespace {
+        if #available(iOS 18, *), let id, let namespace {
             self
                 .padding(3)
                 .matchedTransitionSource(id: id, in: namespace)
@@ -127,7 +127,7 @@ public extension View {
 
     @ViewBuilder
     func applyZoomTransition(sourceID: String?, in namespace: Namespace.ID?) -> some View {
-        if let sourceID, let namespace {
+        if #available(iOS 18, *), let sourceID, let namespace {
             self.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
         } else {
             self

@@ -34,8 +34,8 @@ public struct FollowView: View {
                 .compatScrollTargetLayout()
             }
             .compatScrollTargetBehavior(.paging)
-            .scrollPosition(id: $scrolledSegment)
-            .scrollClipDisabled()
+            .compatScrollPosition(id: $scrolledSegment)
+            .compatScrollClipDisabled()
             .c001PageBackground()
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)

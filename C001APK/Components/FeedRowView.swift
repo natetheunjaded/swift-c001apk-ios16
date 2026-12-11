@@ -441,7 +441,7 @@ public struct FeedRowView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .sensoryFeedback(.impact(flexibility: .soft), trigger: isLiked)
+            .compatSensoryFeedback(.impactSoft, trigger: isLiked)
 
             Button {
                 openFeedDetail(scrollToComments: true)

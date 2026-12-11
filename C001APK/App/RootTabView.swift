@@ -106,41 +106,48 @@ public struct RootTabView: View {
         }
     }
 
+    private func navPathBinding(_ keyPath: ReferenceWritableKeyPath<AppState, [AppRoute]>) -> Binding<[AppRoute]> {
+        Binding(
+            get: { appState[keyPath: keyPath] },
+            set: { appState[keyPath: keyPath] = $0 }
+        )
+    }
+
     @ViewBuilder
     private func tabNavigationStack(for tab: RootTab, state: AppState) -> some View {
         Group {
             switch tab {
             case .home:
-                NavigationStack(path: state.homeNavigationPath) {
+                NavigationStack(path: navPathBinding(\.homeNavigationPath)) {
                     HomeView()
                         .navigationDestination(for: AppRoute.self, destination: destinationView)
                 }
             case .partition:
-                NavigationStack(path: state.partitionNavigationPath) {
+                NavigationStack(path: navPathBinding(\.partitionNavigationPath)) {
                     PartitionHubView()
                         .c001NativeTopBar()
                         .navigationDestination(for: AppRoute.self, destination: destinationView)
                 }
             case .follow:
-                NavigationStack(path: state.followNavigationPath) {
+                NavigationStack(path: navPathBinding(\.followNavigationPath)) {
                     FollowView(showsBackButton: false)
                         .c001NativeTopBar()
                         .navigationDestination(for: AppRoute.self, destination: destinationView)
                 }
             case .swipe:
-                NavigationStack(path: state.swipeNavigationPath) {
+                NavigationStack(path: navPathBinding(\.swipeNavigationPath)) {
                     SwipeDeckView()
                         .c001NativeTopBar()
                         .navigationDestination(for: AppRoute.self, destination: destinationView)
                 }
             case .profile:
-                NavigationStack(path: state.profileNavigationPath) {
+                NavigationStack(path: navPathBinding(\.profileNavigationPath)) {
                     ProfileTabView()
                         .c001NativeTopBar()
                         .navigationDestination(for: AppRoute.self, destination: destinationView)
                 }
             case .search:
-                NavigationStack(path: state.searchNavigationPath) {
+                NavigationStack(path: navPathBinding(\.searchNavigationPath)) {
                     SearchView()
                         .c001NativeTopBar()
                         .navigationDestination(for: AppRoute.self, destination: destinationView)
@@ -395,9 +402,9 @@ private struct TabBarHiddenRouteModifier: ViewModifier {
                     onWillAppear: { tabBarController, animated in
                         let tab = observedTab ?? appState.selectedTab
                         observedTab = tab
-                        appState.setTabBarHidden(seed: routeSeed, tab: tab)
-                        if let tabBarController, !tabBarController.isTabBarHidden {
-                            tabBarController.setTabBarHidden(true, animated: animated)
+                        appState.compatSetTabBarHidden(seed: routeSeed, tab: tab)
+                        if let tabBarController, !tabBarController.compatIsTabBarHidden {
+                            tabBarController.compatSetTabBarHidden(true, animated: animated)
                         }
                     },
                     onShouldReveal: { tabBarController, animated in
@@ -408,8 +415,8 @@ private struct TabBarHiddenRouteModifier: ViewModifier {
                         if appState.hiddenTabBarSeed == nil,
                            !activeTopKeepsTabBarHidden,
                            let tabBarController,
-                           tabBarController.isTabBarHidden {
-                            tabBarController.setTabBarHidden(false, animated: animated)
+                           tabBarController.compatIsTabBarHidden {
+                            tabBarController.compatSetTabBarHidden(false, animated: animated)
                         }
                     },
                     onRemovedFromStack: { tabBarController in
@@ -420,8 +427,8 @@ private struct TabBarHiddenRouteModifier: ViewModifier {
                         if appState.hiddenTabBarSeed == nil,
                            !activeTopKeepsTabBarHidden,
                            let tabBarController,
-                           tabBarController.isTabBarHidden {
-                            tabBarController.setTabBarHidden(false, animated: true)
+                           tabBarController.compatIsTabBarHidden {
+                            tabBarController.compatSetTabBarHidden(false, animated: true)
                         }
                     }
                 )
@@ -431,7 +438,7 @@ private struct TabBarHiddenRouteModifier: ViewModifier {
             .onAppear {
                 let tab = appState.selectedTab
                 observedTab = tab
-                appState.setTabBarHidden(seed: routeSeed, tab: tab)
+                appState.compatSetTabBarHidden(seed: routeSeed, tab: tab)
             }
     }
 }
@@ -504,8 +511,8 @@ private struct TabBarRouteLifecycleObserver: UIViewControllerRepresentable {
             lifecycleGeneration &+= 1
             let tb = resolvedTabBarController()
             let removeAction = onRemovedFromStack
-            if let tb, tb.isTabBarHidden, shouldStayHiddenOnPop?() != true, shouldStayHiddenOnChildPush?() != true {
-                tb.setTabBarHidden(false, animated: true)
+            if let tb, tb.compatIsTabBarHidden, shouldStayHiddenOnPop?() != true, shouldStayHiddenOnChildPush?() != true {
+                tb.compatSetTabBarHidden(false, animated: true)
             }
             Task { @MainActor [weak tb] in
                 removeAction?(tb)
@@ -628,7 +635,7 @@ private struct TabBarRouteLifecycleObserver: UIViewControllerRepresentable {
     }
 }
 
-/// Reconciles `UITabBarController.isTabBarHidden` at the root of each tab stack so
+/// Reconciles `UITabBarController.compatIsTabBarHidden` at the root of each tab stack so
 /// interrupted zoom/push transitions can never leave a parent screen without its tab bar.
 private struct RootTabBarVisibilityReconciler: UIViewControllerRepresentable {
     let isSelectedTab: Bool
@@ -711,7 +718,7 @@ private struct RootTabBarVisibilityReconciler: UIViewControllerRepresentable {
             let nav = resolvedNavigationController()
             let coordinator = nav?.transitionCoordinator
 
-            guard tb.isTabBarHidden || hasHiddenSeed || coordinator != nil else {
+            guard tb.compatIsTabBarHidden || hasHiddenSeed || coordinator != nil else {
                 reconcileGeneration &+= 1
                 reconcileTask?.cancel()
                 reconcileTask = nil
@@ -750,8 +757,8 @@ private struct RootTabBarVisibilityReconciler: UIViewControllerRepresentable {
             reconcileTask?.cancel()
 
             guard isSelectedTab, !shouldHideTabBar else { return gen }
-            if let tb = resolvedTabBarController(), tb.isTabBarHidden {
-                tb.setTabBarHidden(false, animated: animated)
+            if let tb = resolvedTabBarController(), tb.compatIsTabBarHidden {
+                tb.compatSetTabBarHidden(false, animated: animated)
             }
 
             reconcileTask = Task { @MainActor [weak self] in
@@ -775,8 +782,8 @@ private struct RootTabBarVisibilityReconciler: UIViewControllerRepresentable {
             if hasHiddenSeed {
                 onClearTabSeed?()
             }
-            if let tb = resolvedTabBarController(), tb.isTabBarHidden {
-                tb.setTabBarHidden(false, animated: animated)
+            if let tb = resolvedTabBarController(), tb.compatIsTabBarHidden {
+                tb.compatSetTabBarHidden(false, animated: animated)
             }
         }
     }

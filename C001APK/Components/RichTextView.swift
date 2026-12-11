@@ -153,6 +153,7 @@ public struct RichTextView: UIViewRepresentable {
             return nil
         }
 
+        @available(iOS 17, *)
         public func textView(
             _ textView: UITextView,
             primaryActionFor textItem: UITextItem,

@@ -77,7 +77,7 @@ public struct FloatingTabStrip<Item: Identifiable & Hashable>: View where Item.I
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
             }
-            .scrollClipDisabled()
+            .compatScrollClipDisabled()
             .onChange(of: selection?.id) { newID in
                 guard let newID else { return }
                 withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
@@ -815,7 +815,7 @@ public struct HorizontalPagerGeometry: Equatable, Sendable {
     }
 }
 
-/// Prevents SwiftUI `ScrollView(.horizontal)` `.scrollPosition(id:)` from snapping an initially non-first
+/// Prevents SwiftUI `ScrollView(.horizontal)` `.compatScrollPosition(id:)` from snapping an initially non-first
 /// default tab back to index 0 on first layout, and aligns the pager immediately without animation.
 @MainActor
 public final class HorizontalPagerAligner : ObservableObject {
