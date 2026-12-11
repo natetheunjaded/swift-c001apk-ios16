@@ -41,9 +41,76 @@ public struct HomeView: View {
         return entries.joined(separator: ",")
     }
 
+    @ToolbarContentBuilder
+    private func homeToolbarContent(proxy: ScrollViewProxy) -> some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            homeAvatarMenuButton
+        }
+
+        ToolbarSpacer(.fixed, placement: .topBarLeading)
+
+        homeCategoryStripToolbarItem(proxy: proxy)
+
+        ToolbarItem(placement: .topBarTrailing) {
+            messagesToolbarButton
+        }
+    }
+
+    @ToolbarContentBuilder
+    private func homeCategoryStripToolbarItem(proxy: ScrollViewProxy) -> some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            ToolbarCategoryStrip(
+                items: appState.settings.homeTabConfig.visibleDisplayTabs,
+                selection: resolvedActiveDisplayTab,
+                titleProvider: \.title,
+                budget: ToolbarStripBudget(
+                    hasBackButton: false,
+                    extraLeadingWidth: 66,
+                    trailingIconCount: 1
+                ),
+                onSelect: { tab in
+                    self.selectDisplayTab(tab)
+                },
+                onReselect: { tab in
+                    self.reselectDisplayTab(tab, proxy: proxy)
+                }
+            )
+        }
+    }
+
+    private func selectDisplayTab(_ tab: HomeDisplayTab) {
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+            pendingAlignmentTab = nil
+            selectedDisplayTab = tab
+        }
+    }
+
+    private func reselectDisplayTab(_ tab: HomeDisplayTab, proxy: ScrollViewProxy) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+            proxy.scrollTo("home-top-\(tab.id)", anchor: .top)
+            fabState.expandForScrollToTop(pageID: tab.id)
+        }
+    }
+
+    private var messagesToolbarButton: some View {
+        Button {
+            appState.push(.messages)
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "bell")
+                if appState.hasUnreadMessages {
+                    Circle()
+                        .fill(.red)
+                        .frame(width: 8, height: 8)
+                        .offset(x: 3, y: -2)
+                }
+            }
+        }
+        .accessibilityLabel("消息")
+    }
+
     @ViewBuilder
-    private var homePublishFABOverlay: some View {
-        if !appState.settings.hideHomePublishButton {
+    private var homePublishFABOverlay: some View {        if !appState.settings.hideHomePublishButton {
             HomePublishFAB(fabState: fabState) {
                 openComposeOrLogin()
             }
@@ -266,53 +333,7 @@ public struct HomeView: View {
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    homeAvatarMenuButton
-                }
-
-                ToolbarSpacer(.fixed, placement: .topBarLeading)
-
-                ToolbarItem(placement: .topBarLeading) {
-                    ToolbarCategoryStrip(
-                        items: displayTabs,
-                        selection: activeDisplayTab,
-                        titleProvider: \.title,
-                        budget: ToolbarStripBudget(
-                            hasBackButton: false,
-                            extraLeadingWidth: 66,
-                            trailingIconCount: 1
-                        ),
-                        onSelect: { tab in
-                            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
-                                pendingAlignmentTab = nil
-                                selectedDisplayTab = tab
-                            }
-                        },
-                        onReselect: { tab in
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
-                                proxy.scrollTo("home-top-\(tab.id)", anchor: .top)
-                                fabState.expandForScrollToTop(pageID: tab.id)
-                            }
-                        }
-                    )
-                }
-
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        appState.push(.messages)
-                    } label: {
-                        ZStack(alignment: .topTrailing) {
-                            Image(systemName: "bell")
-                            if appState.hasUnreadMessages {
-                                Circle()
-                                    .fill(.red)
-                                    .frame(width: 8, height: 8)
-                                    .offset(x: 3, y: -2)
-                            }
-                        }
-                    }
-                    .accessibilityLabel("消息")
-                }
+                homeToolbarContent(proxy: proxy)
             }
             .sheet(isPresented: $showTabEditor) {
                 HomeTabsEditorSheet()
