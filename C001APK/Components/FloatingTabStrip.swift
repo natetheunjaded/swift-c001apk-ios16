@@ -105,7 +105,7 @@ private struct ToolbarContainerWidthReaderModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGFloat.self) { geo in
+            .compatOnGeometryChange(for: CGFloat.self) { geo in
                 geo.size.width
             } action: { newWidth in
                 if newWidth > 0, abs((width ?? 0) - newWidth) > 0.5 {
@@ -413,7 +413,7 @@ public struct ToolbarCategoryStrip<Item: Identifiable & Hashable>: View where It
                     }
                 }
                 .animation(.spring(response: 0.24, dampingFraction: 0.85), value: selection?.id)
-                .onGeometryChange(for: CGFloat.self) { geo in
+                .compatOnGeometryChange(for: CGFloat.self) { geo in
                     geo.size.width
                 } action: { newWidth in
                     if abs(newWidth - measuredContentWidth) > 0.5 {

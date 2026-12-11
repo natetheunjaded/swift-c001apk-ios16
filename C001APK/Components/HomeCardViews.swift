@@ -360,7 +360,7 @@ struct BannerCarouselView: View {
             .frame(height: visibleLayers > 1 ? maxCardHeight + bottomInset + 2 : maxCardHeight)
             .animation(.interpolatingSpring(stiffness: 220, damping: 24), value: activeCardSize)
             .animation(.interpolatingSpring(stiffness: 220, damping: 24), value: maxCardHeight)
-            .onGeometryChange(for: CGFloat.self) { proxy in
+            .compatOnGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
             } action: { newWidth in
                 if newWidth > 80, abs(newWidth - availableWidth) > 2 {
@@ -822,7 +822,7 @@ struct ImageTextSectionsView: View {
             .frame(height: visibleLayers > 1 ? maxCardHeight + bottomInset + 2 : maxCardHeight)
             .animation(.interpolatingSpring(stiffness: 220, damping: 24), value: activeCardSize)
             .animation(.interpolatingSpring(stiffness: 220, damping: 24), value: maxCardHeight)
-            .onGeometryChange(for: CGFloat.self) { proxy in
+            .compatOnGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
             } action: { newWidth in
                 if newWidth > 80, abs(newWidth - availableWidth) > 2 {

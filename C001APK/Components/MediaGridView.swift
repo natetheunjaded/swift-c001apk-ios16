@@ -767,7 +767,7 @@ public struct PhotoStackCardView<MenuContent: View>: View {
         .frame(height: visibleLayers > 1 ? maxCardHeight + bottomInset + 2 : maxCardHeight)
         .animation(adaptivePerItemAspect ? .interpolatingSpring(stiffness: 220, damping: 24) : nil, value: activeCardSize)
         .animation(adaptivePerItemAspect ? .interpolatingSpring(stiffness: 220, damping: 24) : nil, value: maxCardHeight)
-        .onGeometryChange(for: CGFloat.self) { proxy in
+        .compatOnGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
         } action: { newWidth in
             if newWidth > 80, abs(newWidth - availableWidth) > 2 {
@@ -796,7 +796,7 @@ public struct PhotoStackCardView<MenuContent: View>: View {
         .background {
             if let replyCardCoordinateSpace, count > 1 {
                 Color.clear
-                    .onGeometryChange(for: CGRect.self) { proxy in
+                    .compatOnGeometryChange(for: CGRect.self) { proxy in
                         proxy.frame(in: .named(replyCardCoordinateSpace))
                     } action: { rect in
                         replySwipeLock?.updateMediaFrame(id: transitionSeed, rect: rect)

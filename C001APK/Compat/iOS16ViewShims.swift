@@ -118,6 +118,49 @@ enum CompatSensoryFeedback {
     case success
 }
 
+// MARK: - onGeometryChange (iOS 18) 降级
+
+extension View {
+    @ViewBuilder
+    func compatOnGeometryChange<T: Equatable>(
+        for type: T.Type,
+        of transform: @escaping (GeometryProxy) -> T,
+        action: @escaping (T) -> Void
+    ) -> some View {
+        if #available(iOS 18, *) {
+            self.onGeometryChange(for: type, of: transform, action: action)
+        } else {
+            self.background {
+                GeometryReader { geo in
+                    let value = transform(geo)
+                    Color.clear
+                        .onAppear { action(value) }
+                        .onChange(of: value) { newValue in
+                            action(newValue)
+                        }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - safeAreaBar (iOS 26) 降级为 safeAreaInset
+
+extension View {
+    @ViewBuilder
+    func compatSafeAreaBar(
+        edge: VerticalEdge,
+        spacing: CGFloat? = nil,
+        @ViewBuilder content: () -> some View
+    ) -> some View {
+        if #available(iOS 26, *) {
+            self.safeAreaBar(edge: edge, spacing: spacing, content: content)
+        } else {
+            self.safeAreaInset(edge: edge, spacing: spacing, content: content)
+        }
+    }
+}
+
 // MARK: - 动态范围 (iOS 17) UIImage / UIImageView 兼容
 
 extension UIImage {

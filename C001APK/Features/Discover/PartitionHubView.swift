@@ -416,7 +416,7 @@ public struct PartitionHubView: View {
         .coordinateSpace(name: Self.gridSpaceName)
         .frame(maxWidth: .infinity, minHeight: layout.totalHeight, maxHeight: layout.totalHeight, alignment: .topLeading)
         .animation(.spring(response: 0.34, dampingFraction: 0.82), value: layout.totalHeight)
-        .onGeometryChange(for: CGFloat.self) { geo in
+        .compatOnGeometryChange(for: CGFloat.self) { geo in
             geo.size.width
         } action: { newWidth in
             var noAnim = Transaction()

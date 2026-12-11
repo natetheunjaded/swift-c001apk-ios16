@@ -52,7 +52,7 @@ public struct FeedRowView: View {
                 cardBody
             }
         }
-        .onGeometryChange(for: Bool.self) { geo in
+        .compatOnGeometryChange(for: Bool.self) { geo in
             let frame = geo.frame(in: .global)
             return frame.maxY > -200 && frame.minY < 1300
         } action: { nearScreen in
@@ -115,7 +115,7 @@ public struct FeedRowView: View {
         .onChange(of: feed.likeNum) { newValue in
             likeCount = newValue
         }
-        .onGeometryChange(for: CGFloat.self) { geo in
+        .compatOnGeometryChange(for: CGFloat.self) { geo in
             geo.size.height
         } action: { newHeight in
             if newHeight > 40, abs(newHeight - measuredHeight) > 2 {

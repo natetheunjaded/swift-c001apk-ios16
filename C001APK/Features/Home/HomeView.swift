@@ -47,7 +47,9 @@ public struct HomeView: View {
             homeAvatarMenuButton
         }
 
-        ToolbarSpacer(.fixed, placement: .topBarLeading)
+        if #available(iOS 26, *) {
+            ToolbarSpacer(.fixed, placement: .topBarLeading)
+        }
 
         homeCategoryStripToolbarItem(proxy: proxy)
 
@@ -299,105 +301,160 @@ public struct HomeView: View {
         let activeDisplayIndex = displayTabs.firstIndex(of: activeDisplayTab) ?? 0
 
         ScrollViewReader { proxy in
-            homeHorizontalPager(
+            self.homeLifecycleLayer(
                 displayTabs: displayTabs,
                 activeDisplayTab: activeDisplayTab,
-                activeDisplayIndex: activeDisplayIndex
+                resolvedInitialTab: resolvedInitialTab,
+                proxy: proxy
             )
-            .c001PageBackground()
-            .safeAreaBar(edge: .top, spacing: 0) {
-                if case let .builtin(builtinTab) = activeDisplayTab {
-                    if builtinTab == .follow {
-                        followSegmentStrip(proxy: proxy)
-                    } else if let subCategories = viewModel.subCategoriesByTab[builtinTab], !subCategories.isEmpty {
-                        subCategoryStrip(categories: subCategories, for: builtinTab)
-                    }
-                }
+        }
+    }
+
+    private func homeLifecycleLayer(
+        displayTabs: [HomeDisplayTab],
+        activeDisplayTab: HomeDisplayTab,
+        resolvedInitialTab: HomeDisplayTab,
+        proxy: ScrollViewProxy
+    ) -> some View {
+        homeDecoratedLayer(
+            displayTabs: displayTabs,
+            activeDisplayTab: activeDisplayTab,
+            activeDisplayIndex: displayTabs.firstIndex(of: activeDisplayTab) ?? 0,
+            proxy: proxy
+        )
+        .onChange(of: displayTabs) { newTabs in
+            self.handleDisplayTabsChange(newTabs)
+        }
+        .onChange(of: scrolledDisplayTab) { newTab in
+            self.handleScrolledTabChange(newTab)
+        }
+        .onChange(of: activeDisplayTab) { newTab in
+            self.handleActiveTabChange(newTab)
+        }
+        .onChange(of: followViewModel.segment) { _ in
+            self.handleFollowSegmentChange()
+        }
+        .task(id: accountAvatarsTaskID) {
+            await self.loadMenuAvatars()
+        }
+        .onAppear {
+            self.alignInitialTab(resolvedInitialTab: resolvedInitialTab, displayTabs: displayTabs)
+        }
+        .task(id: sessionSyncTaskID) {
+            await self.syncServerTabsIfNeeded()
+        }
+        .task(id: homeLoadTaskID) {
+            await self.loadActiveTabContent()
+        }
+        .onChange(of: appState.feedRefreshTrigger) { _ in
+            self.refreshActiveTabContent()
+        }
+        .onChange(of: appState.homeDoubleTapTrigger) { _ in
+            self.handleHomeDoubleTap(proxy: proxy, activeDisplayTab: activeDisplayTab)
+        }
+    }
+
+    private func homeDecoratedLayer(
+        displayTabs: [HomeDisplayTab],
+        activeDisplayTab: HomeDisplayTab,
+        activeDisplayIndex: Int,
+        proxy: ScrollViewProxy
+    ) -> some View {
+        homeRootLayer(
+            displayTabs: displayTabs,
+            activeDisplayTab: activeDisplayTab,
+            activeDisplayIndex: activeDisplayIndex,
+            proxy: proxy
+        )
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            homeToolbarContent(proxy: proxy)
+        }
+        .sheet(isPresented: $showTabEditor) {
+            HomeTabsEditorSheet()
+        }
+    }
+
+    private func homeRootLayer(
+        displayTabs: [HomeDisplayTab],
+        activeDisplayTab: HomeDisplayTab,
+        activeDisplayIndex: Int,
+        proxy: ScrollViewProxy
+    ) -> some View {
+        homeHorizontalPager(
+            displayTabs: displayTabs,
+            activeDisplayTab: activeDisplayTab,
+            activeDisplayIndex: activeDisplayIndex
+        )
+        .c001PageBackground()
+        .compatSafeAreaBar(edge: .top, spacing: 0) {
+            self.homeTopBarStrip(activeDisplayTab: activeDisplayTab, proxy: proxy)
+        }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .compatOnGeometryChange(for: CGFloat.self) { geo in
+            geo.safeAreaInsets.bottom
+        } action: { newBottom in
+            self.handleBottomGeometryChange(newBottom)
+        }
+        .onChange(of: appState.isTabBarHidden(for: .home)) { isHidden in
+            self.handleTabBarHiddenChange(isHidden)
+        }
+        .onDisappear {
+            holdReleaseTask?.cancel()
+            holdReleaseTask = nil
+        }
+        .overlay(alignment: .bottomTrailing) {
+            homePublishFABOverlay
+        }
+    }
+
+    @ViewBuilder
+    private func homeTopBarStrip(activeDisplayTab: HomeDisplayTab, proxy: ScrollViewProxy) -> some View {
+        if case let .builtin(builtinTab) = activeDisplayTab {
+            if builtinTab == .follow {
+                followSegmentStrip(proxy: proxy)
+            } else if let subCategories = viewModel.subCategoriesByTab[builtinTab], !subCategories.isEmpty {
+                subCategoryStrip(categories: subCategories, for: builtinTab)
             }
-            .ignoresSafeArea(.keyboard, edges: .bottom)
-            .onGeometryChange(for: CGFloat.self) { geo in
-                geo.safeAreaInsets.bottom
-            } action: { newBottom in
-                self.handleBottomGeometryChange(newBottom)
+        }
+    }
+
+    private func alignInitialTab(resolvedInitialTab: HomeDisplayTab, displayTabs: [HomeDisplayTab]) {
+        let target = resolvedInitialTab
+        if selectedDisplayTab != target {
+            selectedDisplayTab = target
+        }
+        if scrolledDisplayTab != target {
+            scrolledDisplayTab = target
+        }
+        if target != displayTabs.first {
+            pendingAlignmentTab = target
+            didAttemptInitialTabResync = false
+        } else {
+            pendingAlignmentTab = nil
+        }
+    }
+
+    private func handleHomeDoubleTap(proxy: ScrollViewProxy, activeDisplayTab: HomeDisplayTab) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+            if case .builtin(.follow) = activeDisplayTab {
+                proxy.scrollTo("follow-top-\(followViewModel.segment.rawValue)", anchor: .top)
+            } else {
+                proxy.scrollTo("home-top-\(activeDisplayTab.id)", anchor: .top)
             }
-            .onChange(of: appState.isTabBarHidden(for: .home)) { isHidden in
-                self.handleTabBarHiddenChange(isHidden)
-            }
-            .onDisappear {
-                holdReleaseTask?.cancel()
-                holdReleaseTask = nil
-            }
-            .overlay(alignment: .bottomTrailing) {
-                homePublishFABOverlay
-            }
-            .navigationTitle("")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                homeToolbarContent(proxy: proxy)
-            }
-            .sheet(isPresented: $showTabEditor) {
-                HomeTabsEditorSheet()
-            }
-            .onChange(of: displayTabs) { newTabs in
-                self.handleDisplayTabsChange(newTabs)
-            }
-            .onChange(of: scrolledDisplayTab) { newTab in
-                self.handleScrolledTabChange(newTab)
-            }
-            .onChange(of: activeDisplayTab) { newTab in
-                self.handleActiveTabChange(newTab)
-            }
-            .onChange(of: followViewModel.segment) { _ in
-                self.handleFollowSegmentChange()
-            }
-            .task(id: accountAvatarsTaskID) {
-                await self.loadMenuAvatars()
-            }
-            .onAppear {
-                let target = resolvedInitialTab
-                if selectedDisplayTab != target {
-                    selectedDisplayTab = target
-                }
-                if scrolledDisplayTab != target {
-                    scrolledDisplayTab = target
-                }
-                if target != displayTabs.first {
-                    pendingAlignmentTab = target
-                    didAttemptInitialTabResync = false
+            fabState.expandForScrollToTop(pageID: pageID(for: activeDisplayTab))
+        }
+        Task {
+            switch activeDisplayTab {
+            case let .builtin(tab):
+                if tab == .follow {
+                    await followViewModel.loadInitial(segment: followViewModel.segment, appState: appState, force: true)
                 } else {
-                    pendingAlignmentTab = nil
+                    await viewModel.loadInitial(tab: tab, appState: appState, force: true)
                 }
-            }
-            .task(id: sessionSyncTaskID) {
-                await self.syncServerTabsIfNeeded()
-            }
-            .task(id: homeLoadTaskID) {
-                await self.loadActiveTabContent()
-            }
-            .onChange(of: appState.feedRefreshTrigger) { _ in
-                self.refreshActiveTabContent()
-            }
-            .onChange(of: appState.homeDoubleTapTrigger) { _ in
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
-                    if case .builtin(.follow) = activeDisplayTab {
-                        proxy.scrollTo("follow-top-\(followViewModel.segment.rawValue)", anchor: .top)
-                    } else {
-                        proxy.scrollTo("home-top-\(activeDisplayTab.id)", anchor: .top)
-                    }
-                    fabState.expandForScrollToTop(pageID: pageID(for: activeDisplayTab))
-                }
-                Task {
-                    switch activeDisplayTab {
-                    case let .builtin(tab):
-                        if tab == .follow {
-                            await followViewModel.loadInitial(segment: followViewModel.segment, appState: appState, force: true)
-                        } else {
-                            await viewModel.loadInitial(tab: tab, appState: appState, force: true)
-                        }
-                    case let .server(sTab):
-                        await viewModel.loadInitialServerTab(sTab, appState: appState, force: true)
-                    }
-                }
+            case let .server(sTab):
+                await viewModel.loadInitialServerTab(sTab, appState: appState, force: true)
             }
         }
     }
