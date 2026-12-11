@@ -49,7 +49,11 @@ jobs:
       - name: Install XcodeGen
         run: |
           if ! command -v xcodegen &> /dev/null; then
-            brew install xcodegen
+            curl -sSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+            unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-bin
+            XCODEGEN_BIN=$(find /tmp/xcodegen-bin -type f -name xcodegen | head -n 1)
+            chmod +x "$XCODEGEN_BIN"
+            sudo cp "$XCODEGEN_BIN" /usr/local/bin/xcodegen
           fi
           xcodegen --version
 
