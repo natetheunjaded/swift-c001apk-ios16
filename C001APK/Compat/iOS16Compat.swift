@@ -13,7 +13,7 @@ import UIKit
 
 /// 通用玻璃材质。iOS 26 用原生液态玻璃，低版本用 ultraThinMaterial + 描边。
 @ViewBuilder
-func compatGlass<Content: View, S: Shape>(
+nonisolated func compatGlass<Content: View, S: Shape>(
     _ content: Content,
     shape: S,
     interactive: Bool = false,
@@ -41,19 +41,19 @@ func compatGlass<Content: View, S: Shape>(
 extension View {
     /// 胶囊形（对应 `.glassEffect(_, in: .capsule)`）
     @ViewBuilder
-    func compatGlassCapsule(interactive: Bool = false, tint: Color? = nil) -> some View {
+    nonisolated func compatGlassCapsule(interactive: Bool = false, tint: Color? = nil) -> some View {
         compatGlass(self, shape: Capsule(), interactive: interactive, tint: tint)
     }
 
     /// 圆形（对应 `.glassEffect(_, in: .circle)`）
     @ViewBuilder
-    func compatGlassCircle(interactive: Bool = false) -> some View {
+    nonisolated func compatGlassCircle(interactive: Bool = false) -> some View {
         compatGlass(self, shape: Circle(), interactive: interactive)
     }
 
     /// 任意形状（对应 `.glassEffect(_, in: someShape)`）
     @ViewBuilder
-    func compatGlassShape<S: Shape>(_ shape: S, interactive: Bool = false) -> some View {
+    nonisolated func compatGlassShape<S: Shape>(_ shape: S, interactive: Bool = false) -> some View {
         compatGlass(self, shape: shape, interactive: interactive)
     }
 }
