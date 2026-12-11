@@ -3,9 +3,9 @@ import SwiftUI
 import UIKit
 
 public struct MessagesView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
-    @State private var viewModel = MessagesViewModel()
+    @StateObject private var viewModel = MessagesViewModel()
     @State private var scrolledSegment: MessagesSegment? = .all
     @State private var transitionSeed = UUID().uuidString
 
@@ -19,14 +19,14 @@ public struct MessagesView: View {
             LazyHStack(spacing: 0) {
                 ForEach(MessagesSegment.allCases) { seg in
                     segmentContent(for: seg)
-                        .containerRelativeFrame(.horizontal)
+                        .compatContainerRelativeFrameHorizontal()
                         .frame(maxHeight: .infinity)
                         .id(seg)
                 }
             }
-            .scrollTargetLayout()
+            .compatScrollTargetLayout()
         }
-        .scrollTargetBehavior(.paging)
+        .compatScrollTargetBehavior(.paging)
         .scrollPosition(id: $scrolledSegment)
         .scrollClipDisabled()
         .c001PageBackground()
@@ -48,7 +48,7 @@ public struct MessagesView: View {
                         trailingCustomWidth: appState.accounts.isLoggedIn ? 84 : 0
                     ),
                     onSelect: { seg in
-                        withAnimation(.snappy(duration: 0.24)) {
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                             viewModel.segment = seg
                         }
                     }
@@ -58,7 +58,7 @@ public struct MessagesView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
-                            withAnimation(.snappy(duration: 0.22)) {
+                            withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                                 viewModel.markCurrentSegmentAllRead(appState: appState)
                             }
                         } label: {
@@ -67,7 +67,7 @@ public struct MessagesView: View {
                         .disabled(currentSegmentUnread == 0 && (viewModel.segment == .chat ? viewModel.threads.isEmpty : (viewModel.notificationsBySegment[viewModel.segment]?.isEmpty ?? true)))
 
                         Button {
-                            withAnimation(.snappy(duration: 0.22)) {
+                            withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                                 viewModel.markAllSegmentsRead(appState: appState)
                             }
                         } label: {
@@ -81,7 +81,7 @@ public struct MessagesView: View {
                         }
                         .foregroundStyle(totalUnread > 0 || appState.hasUnreadMessages ? Color.primary : Color.secondary)
                     } primaryAction: {
-                        withAnimation(.snappy(duration: 0.22)) {
+                        withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                             viewModel.markAllSegmentsRead(appState: appState)
                         }
                     }
@@ -89,14 +89,14 @@ public struct MessagesView: View {
                 }
             }
         }
-        .onChange(of: scrolledSegment) { _, newSeg in
+        .onChange(of: scrolledSegment) { newSeg in
             if let newSeg, newSeg != viewModel.segment {
                 viewModel.segment = newSeg
             }
         }
-        .onChange(of: viewModel.segment) { _, newSeg in
+        .onChange(of: viewModel.segment) { newSeg in
             if scrolledSegment != newSeg {
-                withAnimation(.snappy(duration: 0.22)) {
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                     scrolledSegment = newSeg
                 }
             }
@@ -118,7 +118,7 @@ public struct MessagesView: View {
         let notifications = viewModel.notificationsBySegment[seg] ?? []
 
         if !appState.accounts.isLoggedIn {
-            ContentUnavailableView {
+            CompatContentUnavailableViewBuilder {
                 Label("登录后查看消息", systemImage: "bubble.left.and.bubble.right")
             } description: {
                 Text("登录酷安账号即可接收评论回复、@提及、点赞通知和私信聊天。")
@@ -131,7 +131,7 @@ public struct MessagesView: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.threads.isEmpty {
-                ContentUnavailableView("暂无私信", systemImage: "envelope.open")
+                CompatContentUnavailableView("暂无私信", systemImage: "envelope.open")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -231,7 +231,7 @@ public struct MessagesView: View {
                                     }
 
                                     Button {
-                                        withAnimation(.snappy(duration: 0.2)) {
+                                        withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                                             appState.setThreadRead(thread, isRead: isUnread)
                                         }
                                     } label: {
@@ -281,7 +281,7 @@ public struct MessagesView: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = viewModel.errorBySegment[seg], notifications.isEmpty {
-                ContentUnavailableView {
+                CompatContentUnavailableViewBuilder {
                     Label("加载失败", systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(error)
@@ -293,7 +293,7 @@ public struct MessagesView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if notifications.isEmpty {
-                ContentUnavailableView("暂无\(seg.rawValue)", systemImage: "bell")
+                CompatContentUnavailableView("暂无\(seg.rawValue)", systemImage: "bell")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -409,7 +409,7 @@ public struct MessagesView: View {
                                     }
 
                                     Button {
-                                        withAnimation(.snappy(duration: 0.2)) {
+                                        withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                                             appState.setNotificationRead(item, isRead: !isRead, endpointType: seg.notificationEndpointType)
                                         }
                                     } label: {

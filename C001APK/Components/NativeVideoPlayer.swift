@@ -858,15 +858,14 @@ public enum VideoStreamResolver {
 // MARK: - Native iOS AVPlayerViewController & System PiP Manager
 
 @MainActor
-@Observable
-public final class NativePiPPlayerManager: NSObject, @preconcurrency AVPlayerViewControllerDelegate {
+public final class NativePiPPlayerManager: NSObject, ObservableObject, @preconcurrency AVPlayerViewControllerDelegate {
     public static let shared = NativePiPPlayerManager()
 
-    public var playerViewController: AVPlayerViewController?
-    public var isResolving = false
-    public var resolvedTitle: String = ""
-    public var errorMessage: String?
-    public var isPiPActive = false
+    @Published public var playerViewController: AVPlayerViewController?
+    @Published public var isResolving = false
+    @Published public var resolvedTitle: String = ""
+    @Published public var errorMessage: String?
+    @Published public var isPiPActive = false
 
     private weak var appState: AppState?
     private var activePresentation: VideoPlayerPresentation?
@@ -1065,7 +1064,7 @@ private struct NativeAVPlayerViewControllerRepresentable: UIViewControllerRepres
 public struct NativeVideoPlayerSheet: View {
     public let presentation: VideoPlayerPresentation
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var manager = NativePiPPlayerManager.shared
 

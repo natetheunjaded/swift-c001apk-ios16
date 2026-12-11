@@ -6,7 +6,7 @@ public struct FeedDetailView: View {
     public let feedID: String
     public let scrollToComments: Bool
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var viewModel: FeedDetailViewModel
@@ -72,7 +72,7 @@ public struct FeedDetailView: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if viewModel.isDeletedOrUnavailable {
-                ContentUnavailableView {
+                CompatContentUnavailableViewBuilder {
                     Label("动态已被删除或不存在", systemImage: "doc.text.magnifyingglass")
                 } description: {
                     Text(viewModel.errorMessage ?? "原动态可能已被作者删除或无法访问")
@@ -81,7 +81,7 @@ public struct FeedDetailView: View {
                         .buttonStyle(.borderedProminent)
                 }
             } else {
-                ContentUnavailableView {
+                CompatContentUnavailableViewBuilder {
                     Label("加载失败", systemImage: "exclamationmark.triangle")
                 } description: {
                     Text(viewModel.errorMessage ?? "无法读取动态内容")
@@ -236,7 +236,7 @@ public struct FeedDetailView: View {
         .task(id: feedID) {
             await viewModel.loadAll(appState: appState)
         }
-        .onChange(of: appState.feedRefreshTrigger) { _, _ in
+        .onChange(of: appState.feedRefreshTrigger) { _ in
             Task { await viewModel.loadAll(appState: appState, forceRefreshDetail: true) }
         }
     }
@@ -420,7 +420,7 @@ public struct FeedDetailView: View {
                                 .font(.caption.weight(.medium))
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
-                                .glassEffect(.regular.interactive(), in: .capsule)
+                                .compatGlassCapsule(interactive: true)
                                 .foregroundStyle(.primary)
                         }
                     }
@@ -487,20 +487,8 @@ public struct FeedDetailView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .listSectionSeparator(.hidden)
-            .onScrollGeometryChange(for: CGFloat.self) { geo in
-                geo.contentOffset.y + geo.contentInsets.top
-            } action: { _, offset in
-                if offset > 16, !viewModel.didCheckScrollDetail {
-                    Task { await viewModel.checkDetailConsistencyOnScrollIfNeeded(appState: appState) }
-                }
-                if !showCollapsedNavToolbar && offset > 60 {
-                    withAnimation(.snappy(duration: 0.22)) { showCollapsedNavToolbar = true }
-                } else if showCollapsedNavToolbar && offset < 36 {
-                    withAnimation(.snappy(duration: 0.22)) { showCollapsedNavToolbar = false }
-                }
-            }
-            .onChange(of: scrollToTopTrigger) { _, _ in
-                withAnimation(.snappy) {
+            .onChange(of: scrollToTopTrigger) { _ in
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                     proxy.scrollTo("feed-detail-top", anchor: .top)
                 }
             }
@@ -511,14 +499,13 @@ public struct FeedDetailView: View {
                 try? await Task.sleep(for: .milliseconds(40))
                 guard !Task.isCancelled, !didScrollToInitialComments else { return }
                 didScrollToInitialComments = true
-                withAnimation(.snappy(duration: 0.28)) {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
                     proxy.scrollTo("feed-detail-comments", anchor: .top)
                 }
             }
             .refreshable {
                 await viewModel.loadAll(appState: appState, forceRefreshDetail: true)
             }
-            .scrollEdgeEffectStyle(.soft, for: .top)
         }
         .overlay(alignment: .bottomTrailing) {
             floatingVerticalActionBar(for: feed)
@@ -531,7 +518,7 @@ public struct FeedDetailView: View {
     private func floatingVerticalActionBar(for feed: FeedItem) -> some View {
         let isBookmarked = appState.historyAndFav.isFavoritedAnywhere(feed)
 
-        GlassEffectContainer(spacing: 10) {
+        CompatGlassContainer(spacing: 10) {
             VStack(spacing: 10) {
                 VStack(spacing: 2) {
                     Button {
@@ -577,7 +564,7 @@ public struct FeedDetailView: View {
                 }
                 .padding(.vertical, 6)
                 .frame(width: 48)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .compatGlassCapsule(interactive: true)
 
                 Button {
                     if appState.accounts.isLoggedIn {
@@ -591,7 +578,7 @@ public struct FeedDetailView: View {
                         .foregroundStyle(Color.primary)
                         .frame(width: 48, height: 48)
                         .contentShape(Circle())
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .compatGlassCircle(interactive: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("写评论")
@@ -824,10 +811,10 @@ public struct FeedDetailView: View {
             Text("全部评论")
                 .font(.headline)
             Spacer()
-            GlassEffectContainer(spacing: 8) {
+            CompatGlassContainer(spacing: 8) {
                 HStack(spacing: 8) {
                     Button {
-                        withAnimation(.snappy(duration: 0.22)) {
+                        withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                             viewModel.authorOnly.toggle()
                         }
                         Task { await viewModel.reloadReplies(appState: appState) }
@@ -836,7 +823,7 @@ public struct FeedDetailView: View {
                             .font(.caption.weight(.medium))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .glassEffect(.regular.tint(viewModel.authorOnly ? Color.accentColor.opacity(0.24) : .clear).interactive(), in: .capsule)
+                            .compatGlassCapsule(interactive: true, tint: viewModel.authorOnly ? Color.accentColor.opacity(0.24) : nil)
                             .foregroundStyle(viewModel.authorOnly ? Color.accentColor : Color.primary)
                     }
                     .buttonStyle(.plain)
@@ -858,7 +845,7 @@ public struct FeedDetailView: View {
                             .font(.caption.weight(.medium))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .compatGlassCapsule(interactive: true)
                             .foregroundStyle(.primary)
                     }
                 }
@@ -903,7 +890,7 @@ public struct FeedDetailView: View {
         }
 
         if viewModel.repliesDeferred && visibleReplies.isEmpty {
-            ContentUnavailableView {
+            CompatContentUnavailableViewBuilder {
                 Label("暂未加载评论", systemImage: "shield.lefthalf.filled")
             } description: {
                 Text("尚未获取数盟设备标识，为避免自动弹出人机验证，已暂缓自动拉取评论。")
@@ -927,7 +914,7 @@ public struct FeedDetailView: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
         } else if normalReplies.isEmpty && coinOnlyReplies.isEmpty {
-            ContentUnavailableView("暂无评论", systemImage: "bubble.right")
+            CompatContentUnavailableView("暂无评论", systemImage: "bubble.right")
                 .padding(.vertical, 24)
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity)
@@ -1177,7 +1164,7 @@ public struct FeedDetailView: View {
                             } label: {
                                 HStack(spacing: 4) {
                                     Image(systemName: reply.isLiked ? "hand.thumbsup.fill" : "hand.thumbsup")
-                                        .contentTransition(.symbolEffect(.replace))
+                                        .contentTransition(.opacity)
                                     if reply.likeNum > 0 {
                                         Text("\(reply.likeNum)")
                                             .monospacedDigit()
@@ -1344,7 +1331,7 @@ private struct FeedArticleImageView: View {
     let onTap: () -> Void
     let onShareFile: (URL) -> Void
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var detectedRatio: CGFloat?
 

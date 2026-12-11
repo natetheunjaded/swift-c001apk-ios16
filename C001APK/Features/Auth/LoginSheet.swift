@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 public struct LoginSheet: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
 
     @State private var account = ""

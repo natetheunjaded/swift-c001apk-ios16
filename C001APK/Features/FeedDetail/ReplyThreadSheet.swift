@@ -8,7 +8,7 @@ public struct ReplyThreadSheet: View {
     public var onRootReplyUpdated: ((ReplyItem) -> Void)?
     public var onRequestDismissAndRun: ((@escaping @MainActor () -> Void) -> Void)?
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @Namespace private var sheetZoomNamespace
     @State private var rootItem: ReplyItem
@@ -78,7 +78,7 @@ public struct ReplyThreadSheet: View {
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
                     } else if items.isEmpty {
-                        ContentUnavailableView("暂无楼中楼回复", systemImage: "bubble.right")
+                        CompatContentUnavailableView("暂无楼中楼回复", systemImage: "bubble.right")
                             .frame(maxWidth: .infinity, minHeight: 160)
                             .listRowInsets(EdgeInsets())
                             .listRowSeparator(.hidden)
@@ -164,15 +164,15 @@ public struct ReplyThreadSheet: View {
             .task {
                 await loadInitial()
             }
-            .onChange(of: appState.feedRefreshTrigger) { _, _ in
+            .onChange(of: appState.feedRefreshTrigger) { _ in
                 Task { await loadInitial() }
             }
-            .onChange(of: isInlineReplyFocused) { _, focused in
+            .onChange(of: isInlineReplyFocused) { focused in
                 guard focused, let targetID = inlineReplyTarget?.id else { return }
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(280))
                     guard !Task.isCancelled, inlineReplyTarget?.id == targetID else { return }
-                    withAnimation(.snappy(duration: 0.22)) {
+                    withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                         proxy.scrollTo("inline-reply-\(targetID)", anchor: .bottom)
                     }
                 }
@@ -226,14 +226,14 @@ public struct ReplyThreadSheet: View {
         composerTask?.cancel()
         composerTask = Task { @MainActor in
             if sheetDetent != .large {
-                withAnimation(.snappy(duration: 0.28)) {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
                     sheetDetent = .large
                 }
                 try? await Task.sleep(for: .milliseconds(280))
                 guard !Task.isCancelled else { return }
             }
             inlineReplyText = ""
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                 inlineReplyTarget = target
             }
             try? await Task.sleep(for: .milliseconds(120))
@@ -383,7 +383,7 @@ public struct ReplyThreadSheet: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: reply.isLiked ? "hand.thumbsup.fill" : "hand.thumbsup")
-                                .contentTransition(.symbolEffect(.replace))
+                                .contentTransition(.opacity)
                             if reply.likeNum > 0 {
                                 Text("\(reply.likeNum)")
                                     .monospacedDigit()

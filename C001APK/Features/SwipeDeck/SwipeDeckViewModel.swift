@@ -1,6 +1,6 @@
 import CoolapkKit
 import Foundation
-import Observation
+import Combine
 
 public struct SwipeFeedCard: Identifiable, Hashable, Sendable {
     public var feed: FeedItem
@@ -46,14 +46,13 @@ private enum DeckFetchSource: CaseIterable, Sendable {
 }
 
 @MainActor
-@Observable
-public final class SwipeDeckViewModel {
-    public private(set) var cards: [SwipeFeedCard] = []
-    public var currentIndex: Int = 0
-    public var sourceMode: SwipeDeckSourceMode = .all
-    public private(set) var isLoading = false
-    public private(set) var isLoadingMore = false
-    public private(set) var errorMessage: String?
+public final class SwipeDeckViewModel : ObservableObject {
+    @Published public private(set) var cards: [SwipeFeedCard] = []
+    @Published public var currentIndex: Int = 0
+    @Published public var sourceMode: SwipeDeckSourceMode = .all
+    @Published public private(set) var isLoading = false
+    @Published public private(set) var isLoadingMore = false
+    @Published public private(set) var errorMessage: String?
 
     private var seenFeedIDs: Set<String> = []
     private var pageBySource: [DeckFetchSource: Int] = [:]

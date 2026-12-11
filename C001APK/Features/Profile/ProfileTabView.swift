@@ -2,7 +2,7 @@ import CoolapkKit
 import SwiftUI
 
 public struct ProfileTabView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 

@@ -1,6 +1,6 @@
 import CoolapkKit
 import Foundation
-import Observation
+import Combine
 import SwiftUI
 import UIKit
 
@@ -133,135 +133,134 @@ public struct CustomThemeColorRGB: Codable, Equatable, Sendable {
 }
 
 @MainActor
-@Observable
-public final class SettingsStore {
+public final class SettingsStore : ObservableObject {
     private let defaults = UserDefaults.standard
 
-    public var appearanceMode: AppearanceMode {
+    @Published public var appearanceMode: AppearanceMode {
         didSet { defaults.set(appearanceMode.rawValue, forKey: "settings.appearanceMode") }
     }
-    public var brandPresetIndex: Int {
+    @Published public var brandPresetIndex: Int {
         didSet { defaults.set(brandPresetIndex, forKey: "settings.brandPresetIndex") }
     }
-    public var customAccentColorRGB: CustomThemeColorRGB {
+    @Published public var customAccentColorRGB: CustomThemeColorRGB {
         didSet {
             if let data = try? JSONEncoder().encode(customAccentColorRGB) {
                 defaults.set(data, forKey: "settings.customAccentColor")
             }
         }
     }
-    public var autoMinimizeTabBarOnScroll: Bool {
+    @Published public var autoMinimizeTabBarOnScroll: Bool {
         didSet { defaults.set(autoMinimizeTabBarOnScroll, forKey: "settings.autoMinimizeTabBarOnScroll") }
     }
-    public var homeTabConfig: HomeTabConfiguration {
+    @Published public var homeTabConfig: HomeTabConfiguration {
         didSet {
             if let data = try? JSONEncoder().encode(homeTabConfig) {
                 defaults.set(data, forKey: "settings.homeTabConfig")
             }
         }
     }
-    public var rootTabConfig: RootTabConfiguration {
+    @Published public var rootTabConfig: RootTabConfiguration {
         didSet {
             if let data = try? JSONEncoder().encode(rootTabConfig) {
                 defaults.set(data, forKey: "settings.rootTabConfig.v2")
             }
         }
     }
-    public var hideHomePublishButton: Bool {
+    @Published public var hideHomePublishButton: Bool {
         didSet { defaults.set(hideHomePublishButton, forKey: "settings.hideHomePublishButton") }
     }
-    public var fontScale: Double {
+    @Published public var fontScale: Double {
         didSet { defaults.set(fontScale, forKey: "settings.fontScale") }
     }
-    public var showEmoji: Bool {
+    @Published public var showEmoji: Bool {
         didSet { defaults.set(showEmoji, forKey: "settings.showEmoji") }
     }
 
-    public var showSearchHotWords: Bool {
+    @Published public var showSearchHotWords: Bool {
         didSet { defaults.set(showSearchHotWords, forKey: "settings.showSearchHotWords") }
     }
 
-    public var showSearchHotRanking: Bool {
+    @Published public var showSearchHotRanking: Bool {
         didSet { defaults.set(showSearchHotRanking, forKey: "settings.showSearchHotRanking") }
     }
-    public var foldCoinReplies: Bool {
+    @Published public var foldCoinReplies: Bool {
         didSet { defaults.set(foldCoinReplies, forKey: "settings.foldCoinReplies") }
     }
-    public var mediaDisplayStyle: MediaDisplayStyle {
+    @Published public var mediaDisplayStyle: MediaDisplayStyle {
         didSet { defaults.set(mediaDisplayStyle.rawValue, forKey: "settings.mediaDisplayStyle") }
     }
-    public var disableHDR: Bool {
+    @Published public var disableHDR: Bool {
         didSet { defaults.set(disableHDR, forKey: "settings.disableHDR") }
     }
-    public var alwaysLoadOriginalImages: Bool {
+    @Published public var alwaysLoadOriginalImages: Bool {
         didSet { defaults.set(alwaysLoadOriginalImages, forKey: "settings.alwaysLoadOriginalImages") }
     }
-    public var livePhotoAutoPlay: Bool {
+    @Published public var livePhotoAutoPlay: Bool {
         didSet { defaults.set(livePhotoAutoPlay, forKey: "settings.livePhotoAutoPlay") }
     }
-    public var recordHistory: Bool {
+    @Published public var recordHistory: Bool {
         didSet { defaults.set(recordHistory, forKey: "settings.recordHistory") }
     }
-    public var openInBrowser: Bool {
+    @Published public var openInBrowser: Bool {
         didSet { defaults.set(openInBrowser, forKey: "settings.openInBrowser") }
     }
-    public var autoDetectClipboardLink: Bool {
+    @Published public var autoDetectClipboardLink: Bool {
         didSet { defaults.set(autoDetectClipboardLink, forKey: "settings.autoDetectClipboardLink") }
     }
-    public var autoCheckUpdate: Bool {
+    @Published public var autoCheckUpdate: Bool {
         didSet { defaults.set(autoCheckUpdate, forKey: "settings.autoCheckUpdate") }
     }
-    public var defaultFavoriteTarget: FavoriteStorageMode {
+    @Published public var defaultFavoriteTarget: FavoriteStorageMode {
         didSet { defaults.set(defaultFavoriteTarget.rawValue, forKey: "settings.defaultFavoriteTarget") }
     }
-    public var defaultFollowTarget: FollowStorageMode {
+    @Published public var defaultFollowTarget: FollowStorageMode {
         didSet { defaults.set(defaultFollowTarget.rawValue, forKey: "settings.defaultFollowTarget") }
     }
-    public var enableCloudFavoritesLoad: Bool {
+    @Published public var enableCloudFavoritesLoad: Bool {
         didSet { defaults.set(enableCloudFavoritesLoad, forKey: "settings.enableCloudFavoritesLoad") }
     }
-    public var enableCloudFollowLoad: Bool {
+    @Published public var enableCloudFollowLoad: Bool {
         didSet { defaults.set(enableCloudFollowLoad, forKey: "settings.enableCloudFollowLoad") }
     }
-    public var enableCloudHistoryLoad: Bool {
+    @Published public var enableCloudHistoryLoad: Bool {
         didSet { defaults.set(enableCloudHistoryLoad, forKey: "settings.enableCloudHistoryLoad") }
     }
-    public var autoAcquireSzlmOnLaunch: Bool {
+    @Published public var autoAcquireSzlmOnLaunch: Bool {
         didSet { defaults.set(autoAcquireSzlmOnLaunch, forKey: "settings.autoAcquireSzlmOnLaunch") }
     }
-    public var enableHapticFeedback: Bool {
+    @Published public var enableHapticFeedback: Bool {
         didSet { defaults.set(enableHapticFeedback, forKey: "settings.enableHapticFeedback") }
     }
     public static let imageCacheLimitOptionsMB: [Int] = [100, 250, 500, 1024, 2048]
     public static let cachePruneTargetPercentOptions: [Int] = [20, 35, 50, 65, 80]
 
-    public var livePhotoLoopPlay: Bool {
+    @Published public var livePhotoLoopPlay: Bool {
         didSet { defaults.set(livePhotoLoopPlay, forKey: "settings.livePhotoLoopPlay") }
     }
-    public var maxImageCacheMB: Int {
+    @Published public var maxImageCacheMB: Int {
         didSet {
             defaults.set(maxImageCacheMB, forKey: "settings.maxImageCacheMB")
             let limitBytes = Int64(max(50, maxImageCacheMB)) * 1024 * 1024
             Task { await ImagePipeline.shared.updateMaxDiskBytes(limitBytes) }
         }
     }
-    public var cachePruneTargetPercent: Int {
+    @Published public var cachePruneTargetPercent: Int {
         didSet {
             defaults.set(cachePruneTargetPercent, forKey: "settings.cachePruneTargetPercent")
             let ratio = Double(cachePruneTargetPercent) / 100.0
             Task { await ImagePipeline.shared.updatePruneTargetRatio(ratio) }
         }
     }
-    public var useOledPureBlackDarkMode: Bool {
+    @Published public var useOledPureBlackDarkMode: Bool {
         didSet { defaults.set(useOledPureBlackDarkMode, forKey: "settings.useOledPureBlackDarkMode") }
     }
-    public var onboardingCompleted: Bool {
+    @Published public var onboardingCompleted: Bool {
         didSet { defaults.set(onboardingCompleted, forKey: "settings.onboardingCompleted") }
     }
-    public var searchHistory: [String] {
+    @Published public var searchHistory: [String] {
         didSet { defaults.set(searchHistory, forKey: "settings.searchHistory") }
     }
-    public var protocolParameters: ProtocolParameters {
+    @Published public var protocolParameters: ProtocolParameters {
         didSet {
             if let data = try? JSONEncoder().encode(protocolParameters) {
                 defaults.set(data, forKey: "settings.protocolParameters")
@@ -273,10 +272,10 @@ public final class SettingsStore {
         }
     }
 
-    public var szlmLastAcquiredAt: Date? {
+    @Published public var szlmLastAcquiredAt: Date? {
         didSet { defaults.set(szlmLastAcquiredAt?.timeIntervalSince1970, forKey: "settings.szlmLastAcquiredAt") }
     }
-    public var szlmAcquisitionAttempts: [Date] {
+    @Published public var szlmAcquisitionAttempts: [Date] {
         didSet { defaults.set(szlmAcquisitionAttempts.map(\.timeIntervalSince1970), forKey: "settings.szlmAcquisitionAttempts") }
     }
 

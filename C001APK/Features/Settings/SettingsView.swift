@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 public struct SettingsView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var cacheBytes: Int64 = 0
     @State private var showClearCacheDialog = false
     @State private var showTabEditor = false
@@ -15,8 +15,8 @@ public struct SettingsView: View {
     public init() {}
 
     public var body: some View {
-        @Bindable var settings = appState.settings
-        @Bindable var localFollow = appState.localFollow
+        @ObservedObject var settings = appState.settings
+        @ObservedObject var localFollow = appState.localFollow
 
         Form {
             Section("外观与导航") {
@@ -260,7 +260,7 @@ public struct SettingsView: View {
         .task {
             cacheBytes = await ImagePipeline.shared.diskCacheByteCount()
         }
-        .onChange(of: settings.maxImageCacheMB) { _, _ in
+        .onChange(of: settings.maxImageCacheMB) { _ in
             Task {
                 try? await Task.sleep(for: .milliseconds(250))
                 cacheBytes = await ImagePipeline.shared.diskCacheByteCount()

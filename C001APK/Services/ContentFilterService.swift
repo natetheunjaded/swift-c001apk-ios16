@@ -1,10 +1,9 @@
 import CoolapkKit
 import Foundation
-import Observation
+import Combine
 
 @MainActor
-@Observable
-public final class ContentFilterService {
+public final class ContentFilterService : ObservableObject {
     public static let rulesURL = URL(string: "https://raw.githubusercontent.com/TG-Twilight/c001apk/filters/rules.json")!
     private static let maxDownloadBytes = 1024 * 1024
 
@@ -19,29 +18,29 @@ public final class ContentFilterService {
     private static let subscriptionKey = "c001apk.filter.subscription"
     private static let lastCheckedKey = "c001apk.filter.lastChecked"
 
-    public var enabled: Bool {
+    @Published public var enabled: Bool {
         didSet {
             defaults.set(enabled, forKey: Self.enabledKey)
             if enabled { Task { await checkForUpdates() } }
         }
     }
 
-    public var level: FilterLevel {
+    @Published public var level: FilterLevel {
         didSet {
             defaults.set(level.rawValue, forKey: Self.levelKey)
             invalidateEvalCache()
         }
     }
 
-    public private(set) var ruleSet: FilterRuleSet
-    public private(set) var personalRules: [FilterRule] = []
-    public private(set) var disabledRuleIDs: Set<String> = []
-    public private(set) var disabledListKinds: Set<FilterRuleKind> = []
-    public private(set) var allowedAuthorUIDs: Set<String> = []
-    public private(set) var allowedContentKeys: Set<String> = []
-    public private(set) var lastCheckedAt: Date?
-    public private(set) var isUpdating = false
-    public private(set) var updateMessage: String?
+    @Published public private(set) var ruleSet: FilterRuleSet
+    @Published public private(set) var personalRules: [FilterRule] = []
+    @Published public private(set) var disabledRuleIDs: Set<String> = []
+    @Published public private(set) var disabledListKinds: Set<FilterRuleKind> = []
+    @Published public private(set) var allowedAuthorUIDs: Set<String> = []
+    @Published public private(set) var allowedContentKeys: Set<String> = []
+    @Published public private(set) var lastCheckedAt: Date?
+    @Published public private(set) var isUpdating = false
+    @Published public private(set) var updateMessage: String?
 
     private var subscriptionEngine: ContentFilterEngine
     private var personalEngine: ContentFilterEngine

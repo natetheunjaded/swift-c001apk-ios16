@@ -2,7 +2,7 @@ import CoolapkKit
 import SwiftUI
 
 public struct AccountsView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
 
     public init() {}
 

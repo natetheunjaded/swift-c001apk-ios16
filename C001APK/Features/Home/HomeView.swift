@@ -2,18 +2,19 @@ import CoolapkKit
 import SwiftUI
 
 public struct HomeView: View {
-    @Environment(AppState.self) private var appState
-    @State private var viewModel = HomeFeedViewModel()
-    @State private var followViewModel = FollowViewModel()
+    @EnvironmentObject private var appState: AppState
+    @StateObject private var viewModel = HomeFeedViewModel()
+    @StateObject private var followViewModel = FollowViewModel()
     @State private var selectedDisplayTab: HomeDisplayTab?
     @State private var scrolledDisplayTab: HomeDisplayTab?
     @State private var pendingAlignmentTab: HomeDisplayTab?
     @State private var didAttemptInitialTabResync = false
     @State private var showTabEditor = false
-    @State private var fabState = HomeFabState()
+    @StateObject private var fabState = HomeFabState()
     @State private var currentSafeAreaBottom: CGFloat = 0
     @State private var lastRootBottomInset: CGFloat = 0
     @State private var isHoldingTabInsetForReturn = false
+    @State private var previousTabBarHiddenForHome = false
     @State private var holdReleaseTask: Task<Void, Never>?
     @State private var avatarLongPressHapticTick = 0
     @State private var menuAvatarsByUID: [String: UIImage] = [:]
@@ -63,7 +64,7 @@ public struct HomeView: View {
             .ignoresSafeArea(.keyboard, edges: .bottom)
             .onGeometryChange(for: CGFloat.self) { geo in
                 geo.safeAreaInsets.bottom
-            } action: { _, newBottom in
+            } action: { newBottom in
                 currentSafeAreaBottom = newBottom
                 if appState.homeNavigationPath.isEmpty && !appState.isTabBarHidden(for: .home) && !isHoldingTabInsetForReturn {
                     lastRootBottomInset = newBottom
@@ -74,7 +75,9 @@ public struct HomeView: View {
                     isHoldingTabInsetForReturn = false
                 }
             }
-            .onChange(of: appState.isTabBarHidden(for: .home)) { wasHidden, isHidden in
+            .onChange(of: appState.isTabBarHidden(for: .home)) { isHidden in
+                let wasHidden = previousTabBarHiddenForHome
+                previousTabBarHiddenForHome = isHidden
                 if wasHidden && !isHidden {
                     holdReleaseTask?.cancel()
                     isHoldingTabInsetForReturn = true
@@ -124,13 +127,13 @@ public struct HomeView: View {
                             trailingIconCount: 1
                         ),
                         onSelect: { tab in
-                            withAnimation(.snappy(duration: 0.24)) {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                 pendingAlignmentTab = nil
                                 selectedDisplayTab = tab
                             }
                         },
                         onReselect: { tab in
-                            withAnimation(.snappy) {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                                 proxy.scrollTo("home-top-\(tab.id)", anchor: .top)
                                 fabState.expandForScrollToTop(pageID: tab.id)
                             }
@@ -158,7 +161,7 @@ public struct HomeView: View {
             .sheet(isPresented: $showTabEditor) {
                 HomeTabsEditorSheet()
             }
-            .onChange(of: displayTabs) { _, newTabs in
+            .onChange(of: displayTabs) { newTabs in
                 if let current = selectedDisplayTab, !newTabs.contains(current) {
                     let fallback = newTabs.first ?? .builtin(.feed)
                     pendingAlignmentTab = nil
@@ -169,7 +172,7 @@ public struct HomeView: View {
                     didAttemptInitialTabResync = false
                 }
             }
-            .onChange(of: scrolledDisplayTab) { _, newTab in
+            .onChange(of: scrolledDisplayTab) { newTab in
                 if let pending = pendingAlignmentTab, newTab != pending {
                     return
                 }
@@ -178,19 +181,19 @@ public struct HomeView: View {
                     selectedDisplayTab = newTab
                 }
             }
-            .onChange(of: activeDisplayTab) { _, newTab in
+            .onChange(of: activeDisplayTab) { newTab in
                 appState.homeSelectedDisplayTabID = newTab.id
                 if case let .builtin(builtin) = newTab {
                     appState.homeSelectedTab = builtin
                 }
                 fabState.syncForActivePage(pageID: pageID(for: newTab))
                 if scrolledDisplayTab != newTab {
-                    withAnimation(.snappy(duration: 0.24)) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                         scrolledDisplayTab = newTab
                     }
                 }
             }
-            .onChange(of: followViewModel.segment) { _, _ in
+            .onChange(of: followViewModel.segment) { _ in
                 if case .builtin(.follow) = activeDisplayTab {
                     fabState.syncForActivePage(pageID: pageID(for: activeDisplayTab))
                 }
@@ -252,7 +255,7 @@ public struct HomeView: View {
                     await viewModel.loadInitialServerTab(sTab, appState: appState)
                 }
             }
-            .onChange(of: appState.feedRefreshTrigger) { _, _ in
+            .onChange(of: appState.feedRefreshTrigger) { _ in
                 guard appState.settings.onboardingCompleted else { return }
                 Task {
                     switch activeDisplayTab {
@@ -267,8 +270,8 @@ public struct HomeView: View {
                     }
                 }
             }
-            .onChange(of: appState.homeDoubleTapTrigger) { _, _ in
-                withAnimation(.snappy) {
+            .onChange(of: appState.homeDoubleTapTrigger) { _ in
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                     if case .builtin(.follow) = activeDisplayTab {
                         proxy.scrollTo("follow-top-\(followViewModel.segment.rawValue)", anchor: .top)
                     } else {
@@ -308,26 +311,17 @@ public struct HomeView: View {
                             activeDisplayTab: activeDisplayTab,
                             activeDisplayIndex: activeDisplayIndex
                         )
-                        .containerRelativeFrame(.horizontal)
+                        .compatContainerRelativeFrameHorizontal()
                         .frame(maxHeight: .infinity)
                         .id(dTab)
                     }
                 }
-                .scrollTargetLayout()
+                .compatScrollTargetLayout()
             }
-            .scrollTargetBehavior(.paging)
+            .compatScrollTargetBehavior(.paging)
             .scrollPosition(id: $scrolledDisplayTab)
             .scrollClipDisabled()
-            .onScrollGeometryChange(for: HomePagerGeometry.self) { geo in
-                HomePagerGeometry(
-                    containerWidth: geo.containerSize.width,
-                    contentWidth: geo.contentSize.width,
-                    offsetX: geo.contentOffset.x + geo.contentInsets.leading
-                )
-            } action: { _, pagerGeo in
-                syncInitialHorizontalPage(pagerGeo: pagerGeo, displayTabs: displayTabs, proxy: horizontalProxy)
             }
-        }
     }
 
     @ViewBuilder
@@ -362,7 +356,7 @@ public struct HomeView: View {
                 followViewModel.segment = seg
             },
             onReselect: { seg in
-                withAnimation(.snappy) {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                     proxy.scrollTo("follow-top-\(seg.rawValue)", anchor: .top)
                     fabState.expandForScrollToTop(pageID: "follow-\(seg.rawValue)")
                 }
@@ -553,7 +547,7 @@ public struct HomeView: View {
                                 .frame(maxWidth: .infinity, minHeight: 280)
                                 .padding(.vertical, 48)
                         } else if let error = viewModel.errorByTab[tab], rows.isEmpty {
-                            ContentUnavailableView {
+                            CompatContentUnavailableViewBuilder {
                                 Label("加载失败", systemImage: "wifi.exclamationmark")
                             } description: {
                                 Text(error)
@@ -566,7 +560,7 @@ public struct HomeView: View {
                             .frame(maxWidth: .infinity, minHeight: 280)
                             .padding(.vertical, 32)
                         } else if rows.isEmpty {
-                            ContentUnavailableView("暂无内容", systemImage: "tray")
+                            CompatContentUnavailableView("暂无内容", systemImage: "tray")
                                 .frame(maxWidth: .infinity, minHeight: 280)
                                 .padding(.vertical, 32)
                         } else {
@@ -596,20 +590,9 @@ public struct HomeView: View {
                     .allowsHitTesting(false)
                 }
             }
-            .onScrollGeometryChange(for: CGFloat.self) { geo in
-                geo.contentOffset.y + geo.contentInsets.top
-            } action: { oldOffset, newOffset in
-                fabState.recordScroll(
-                    pageID: HomeDisplayTab.builtin(tab).id,
-                    oldOffset: oldOffset,
-                    newOffset: newOffset,
-                    isActivePage: HomeDisplayTab.builtin(tab) == activeDisplayTab
-                )
-            }
             .refreshable {
                 await viewModel.loadInitial(tab: tab, appState: appState, force: true)
             }
-            .scrollEdgeEffectStyle(.soft, for: .top)
         }
     }
     @ViewBuilder
@@ -627,7 +610,7 @@ public struct HomeView: View {
                             .frame(maxWidth: .infinity, minHeight: 280)
                             .padding(.vertical, 48)
                     } else if let errorMessage, rows.isEmpty {
-                        ContentUnavailableView {
+                        CompatContentUnavailableViewBuilder {
                             Label("加载失败", systemImage: "wifi.exclamationmark")
                         } description: {
                             Text(errorMessage)
@@ -640,7 +623,7 @@ public struct HomeView: View {
                         .frame(maxWidth: .infinity, minHeight: 280)
                         .padding(.vertical, 32)
                     } else if rows.isEmpty {
-                        ContentUnavailableView("暂无内容", systemImage: "tray")
+                        CompatContentUnavailableView("暂无内容", systemImage: "tray")
                             .frame(maxWidth: .infinity, minHeight: 280)
                             .padding(.vertical, 32)
                     } else {
@@ -669,20 +652,9 @@ public struct HomeView: View {
                 .allowsHitTesting(false)
             }
         }
-        .onScrollGeometryChange(for: CGFloat.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top
-        } action: { oldOffset, newOffset in
-            fabState.recordScroll(
-                pageID: HomeDisplayTab.server(tab).id,
-                oldOffset: oldOffset,
-                newOffset: newOffset,
-                isActivePage: HomeDisplayTab.server(tab) == activeDisplayTab
-            )
-        }
         .refreshable {
             await viewModel.loadInitialServerTab(tab, appState: appState, force: true)
         }
-        .scrollEdgeEffectStyle(.soft, for: .top)
     }
 
     private struct HomePagerGeometry: Equatable {
@@ -737,7 +709,7 @@ public struct HomeView: View {
 }
 
 struct HomeTabsEditorSheet: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var draftDisplayTabs: [HomeDisplayTab] = []
     @State private var draftHidden: Set<HomeTabType> = []
@@ -922,7 +894,7 @@ struct HomeTabsEditorSheet: View {
 }
 
 struct RootTabsEditorSheet: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var draftOrder: [RootTab] = []
     @State private var draftHidden: Set<RootTab> = []
@@ -1005,10 +977,9 @@ struct RootTabsEditorSheet: View {
 }
 
 @MainActor
-@Observable
-private final class HomeFabState {
-    var isCollapsed = false
-    var offsetsByPageID: [String: CGFloat] = [:]
+private final class HomeFabState : ObservableObject {
+    @Published var isCollapsed = false
+    @Published var offsetsByPageID: [String: CGFloat] = [:]
 
     func recordScroll(pageID: String, oldOffset: CGFloat, newOffset: CGFloat, isActivePage: Bool) {
         offsetsByPageID[pageID] = newOffset
@@ -1060,13 +1031,13 @@ private struct HomePublishFAB: View {
             .background(Color.black.opacity(0.001), in: Capsule())
             .clipShape(Capsule())
             .contentShape(Capsule())
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .compatGlassCapsule(interactive: true)
             .foregroundStyle(Color.accentColor)
         }
         .buttonStyle(.plain)
         .contentShape(Capsule())
         .zIndex(50)
-        .animation(.snappy(duration: 0.24), value: fabState.isCollapsed)
+        .animation(.spring(response: 0.24, dampingFraction: 0.85), value: fabState.isCollapsed)
     }
 }
 

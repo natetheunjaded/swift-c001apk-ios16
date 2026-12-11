@@ -93,7 +93,7 @@ public struct SwipeableReplyCard<Content: View>: View {
     public var body: some View {
         ZStack(alignment: .trailing) {
             if offsetX < -4 {
-                GlassEffectContainer(spacing: 8) {
+                CompatGlassContainer(spacing: 8) {
                     HStack(spacing: 8) {
                         Button {
                             closeMenu()
@@ -102,7 +102,7 @@ public struct SwipeableReplyCard<Content: View>: View {
                             Image(systemName: "arrowshape.turn.up.left.fill")
                                 .font(.body.weight(.semibold))
                                 .frame(width: 40, height: 40)
-                                .glassEffect(.regular.interactive(), in: .circle)
+                                .compatGlassCircle(interactive: true)
                                 .foregroundStyle(Color.accentColor)
                         }
                         .buttonStyle(.plain)
@@ -115,7 +115,7 @@ public struct SwipeableReplyCard<Content: View>: View {
                                 Image(systemName: isLiked ? "hand.thumbsup.fill" : "hand.thumbsup")
                                     .font(.body.weight(.semibold))
                                     .frame(width: 40, height: 40)
-                                    .glassEffect(.regular.interactive(), in: .circle)
+                                    .compatGlassCircle(interactive: true)
                                     .foregroundStyle(isLiked ? Color.pink : Color.primary)
                             }
                             .buttonStyle(.plain)
@@ -128,7 +128,7 @@ public struct SwipeableReplyCard<Content: View>: View {
                             Image(systemName: "doc.on.doc")
                                 .font(.body.weight(.semibold))
                                 .frame(width: 40, height: 40)
-                                .glassEffect(.regular.interactive(), in: .circle)
+                                .compatGlassCircle(interactive: true)
                                 .foregroundStyle(Color.primary)
                         }
                         .buttonStyle(.plain)
@@ -155,7 +155,7 @@ public struct SwipeableReplyCard<Content: View>: View {
                                 blockedCurrentDrag = true
                                 isDraggingHorizontally = false
                                 if offsetX != (isOpen ? -revealWidth : 0) {
-                                    withAnimation(.snappy(duration: 0.2)) {
+                                    withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                                         offsetX = isOpen ? -revealWidth : 0
                                     }
                                 }
@@ -177,7 +177,7 @@ public struct SwipeableReplyCard<Content: View>: View {
                             if blockedCurrentDrag || (!isDraggingHorizontally && swipeLock.isBlocked(startLocation: value.startLocation)) || swipeLock.isBlocked {
                                 isDraggingHorizontally = false
                                 if offsetX != (isOpen ? -revealWidth : 0) {
-                                    withAnimation(.snappy(duration: 0.2)) {
+                                    withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                                         offsetX = isOpen ? -revealWidth : 0
                                     }
                                 }
@@ -188,13 +188,13 @@ public struct SwipeableReplyCard<Content: View>: View {
                             let wasSwiping = isDraggingHorizontally || abs(dx) > max(18, abs(dy) * 1.3)
                             isDraggingHorizontally = false
                             guard wasSwiping else {
-                                withAnimation(.snappy(duration: 0.22)) {
+                                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                                     offsetX = isOpen ? -revealWidth : 0
                                 }
                                 return
                             }
                             lastSwipeEndedAt = Date()
-                            withAnimation(.snappy(duration: 0.24)) {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                 if (!isOpen && dx < -46) || (isOpen && dx < 28) {
                                     offsetX = -revealWidth
                                     isOpen = true
@@ -209,7 +209,7 @@ public struct SwipeableReplyCard<Content: View>: View {
     }
 
     private func closeMenu() {
-        withAnimation(.snappy(duration: 0.22)) {
+        withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
             offsetX = 0
             isOpen = false
         }

@@ -5,7 +5,7 @@ public struct HomeRowRenderer: View {
     public let row: HomeFeedRow
     public var onSelectFeed: ((FeedItem) -> Void)?
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
 
     public init(row: HomeFeedRow, onSelectFeed: ((FeedItem) -> Void)? = nil) {
         self.row = row
@@ -70,7 +70,7 @@ public struct HomeRowRenderer: View {
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .compatGlassCapsule(interactive: true)
                 .foregroundStyle(Color.accentColor)
             }
             .padding(14)
@@ -117,7 +117,7 @@ public struct HomeRowRenderer: View {
 
 struct BannerCarouselView: View {
     let banners: [HomeBanner]
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
     @State private var deckPhase: CGFloat = 0
@@ -314,7 +314,7 @@ struct BannerCarouselView: View {
                                 .monospacedDigit()
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .glassEffect(.regular, in: .capsule)
+                                .compatGlassCapsule()
                                 .foregroundStyle(.primary)
                         }
                         .allowsHitTesting(false)
@@ -345,7 +345,7 @@ struct BannerCarouselView: View {
                             .font(.caption.weight(.semibold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .compatGlassCapsule(interactive: true)
                             .foregroundStyle(.primary)
                         }
                     }
@@ -362,7 +362,7 @@ struct BannerCarouselView: View {
             .animation(.interpolatingSpring(stiffness: 220, damping: 24), value: maxCardHeight)
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
-            } action: { _, newWidth in
+            } action: { newWidth in
                 if newWidth > 80, abs(newWidth - availableWidth) > 2 {
                     availableWidth = newWidth
                 }
@@ -384,7 +384,7 @@ struct SingleImageLinkCardView: View {
     let subtitle: String
     let targetURL: String
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var detectedRatio: CGFloat?
     @State private var transitionSeed = UUID().uuidString
@@ -460,7 +460,7 @@ struct SingleImageLinkCardView: View {
 
 public struct IconLinksScrollView: View {
     public let links: [HomeIconLink]
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
     @State private var detectedRatios: [String: CGFloat] = [:]
@@ -579,7 +579,7 @@ public struct IconLinksScrollView: View {
 
 struct ImageTextSectionsView: View {
     let sections: [HomeSection]
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var deckPhase: CGFloat = 0
     @State private var dragProgress: CGFloat = 0
@@ -776,7 +776,7 @@ struct ImageTextSectionsView: View {
                                 .monospacedDigit()
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .glassEffect(.regular, in: .capsule)
+                                .compatGlassCapsule()
                                 .foregroundStyle(.primary)
                         }
                         .allowsHitTesting(false)
@@ -807,7 +807,7 @@ struct ImageTextSectionsView: View {
                             .font(.caption.weight(.semibold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .compatGlassCapsule(interactive: true)
                             .foregroundStyle(.primary)
                         }
                     }
@@ -824,7 +824,7 @@ struct ImageTextSectionsView: View {
             .animation(.interpolatingSpring(stiffness: 220, damping: 24), value: maxCardHeight)
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
-            } action: { _, newWidth in
+            } action: { newWidth in
                 if newWidth > 80, abs(newWidth - availableWidth) > 2 {
                     availableWidth = newWidth
                 }
@@ -844,7 +844,7 @@ struct SectionHeaderRow: View {
     let title: String
     let subtitle: String
     let url: String
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -874,7 +874,7 @@ struct SectionHeaderRow: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .contentShape(Capsule())
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .compatGlassCapsule(interactive: true)
                     .foregroundStyle(Color.accentColor)
                     .applyZoomCapsuleSource(id: sourceID, in: zoomNamespace)
                 }
@@ -889,7 +889,7 @@ struct SectionHeaderRow: View {
 
 struct LinkBarRowView: View {
     let sections: [HomeSection]
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -911,7 +911,7 @@ struct LinkBarRowView: View {
                             .padding(.horizontal, 13)
                             .padding(.vertical, 7)
                             .contentShape(Capsule())
-                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .compatGlassCapsule(interactive: true)
                             .applyZoomCapsuleSource(id: sourceID, in: zoomNamespace)
                     }
                     .buttonStyle(.plain)
@@ -926,7 +926,7 @@ struct LinkBarRowView: View {
 
 struct GoodsStripView: View {
     let items: [PearGoods]
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -966,7 +966,7 @@ struct GoodsStripView: View {
 
 struct LivesStripView: View {
     let items: [LiveTopic]
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -1006,7 +1006,7 @@ struct LivesStripView: View {
 
 public struct ProductRowView: View {
     public let product: ProductItem
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -1055,7 +1055,7 @@ public struct ProductRowView: View {
 
 public struct TopicRowView: View {
     public let topic: TopicItem
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -1113,7 +1113,7 @@ public struct UserRowView: View {
     public var showBothOriginBadges: Bool = false
     public var contextDeleteTitle: String? = nil
     public var onContextDelete: (() -> Void)? = nil
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -1192,7 +1192,7 @@ public struct UserRowView: View {
 
 public struct AppRowView: View {
     public let app: AppItem
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -1242,7 +1242,7 @@ public struct AppRowView: View {
 
 public struct BrowseRowView: View {
     public let item: BrowseItem
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -1344,7 +1344,7 @@ public struct CollectionCoverView: View {
 
 public struct CollectionRowView: View {
     public let item: CollectionItem
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -1405,7 +1405,7 @@ public struct CollectionRowView: View {
 
 public struct AlbumRowView: View {
     public let item: AlbumItem
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -1457,7 +1457,7 @@ public struct AlbumRowView: View {
 
 public struct EventRowView: View {
     public let event: EventItem
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -1536,7 +1536,7 @@ public struct EventRowView: View {
 public struct DyhRowView: View {
     public let dyh: DyhItem
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -1605,7 +1605,7 @@ public struct DyhRowView: View {
 
 public struct GoodsRankingCardView: View {
     public let item: GoodsRankingItem
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 

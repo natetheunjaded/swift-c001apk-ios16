@@ -1,6 +1,6 @@
 import CoolapkKit
 import Foundation
-import Observation
+import Combine
 
 public struct LocalCollectionFolder: Codable, Identifiable, Hashable, Sendable {
     public let id: String
@@ -108,8 +108,7 @@ public struct HistoryAndFavoritesBackup: Codable, Sendable {
 }
 
 @MainActor
-@Observable
-public final class HistoryAndFavStore {
+public final class HistoryAndFavStore : ObservableObject {
     nonisolated public static let defaultFolderID = "local-default"
     nonisolated public static let defaultFolderTitle = "默认收藏夹"
 
@@ -127,14 +126,14 @@ public final class HistoryAndFavStore {
     private static let foldersKey = "c001apk.localCollectionFolders.v1"
     private static let cloudCacheKey = "c001apk.cloudFavoritesCache.v2"
 
-    public private(set) var history: [LocalHistoryEntry] = []
-    public private(set) var favorites: [LocalFavoriteEntry] = []
+    @Published public private(set) var history: [LocalHistoryEntry] = []
+    @Published public private(set) var favorites: [LocalFavoriteEntry] = []
     private var localFavoriteIDSet: Set<String> = []
     private var allFavoriteIDSet: Set<String> = []
     private var clearedServerFavoriteIDs: Set<String> = []
-    public private(set) var folders: [LocalCollectionFolder] = []
-    public private(set) var cachedCloudCollections: [CollectionItem] = []
-    public private(set) var cachedCloudEntries: [CachedCloudFavoriteEntry] = []
+    @Published public private(set) var folders: [LocalCollectionFolder] = []
+    @Published public private(set) var cachedCloudCollections: [CollectionItem] = []
+    @Published public private(set) var cachedCloudEntries: [CachedCloudFavoriteEntry] = []
 
     public init() {
         if let hData = defaults.data(forKey: Self.historyKey),

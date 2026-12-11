@@ -1,6 +1,6 @@
 import CoolapkKit
 import Foundation
-import Observation
+import Combine
 
 public enum FollowSegment: String, CaseIterable, Identifiable, Sendable {
     case all = "全部"
@@ -26,23 +26,22 @@ public enum FollowSegment: String, CaseIterable, Identifiable, Sendable {
 }
 
 @MainActor
-@Observable
-public final class FollowViewModel {
+public final class FollowViewModel : ObservableObject {
     public static let allTopicsChipID = "__all_topics__"
     public static let allProductsChipID = "__all_products__"
 
-    public var segment: FollowSegment = .all
-    public var followedTopics: [TopicItem] = []
-    public var selectedTopicTag: String = FollowViewModel.allTopicsChipID
-    public var followedProducts: [ProductItem] = []
-    public var selectedProductID: String = FollowViewModel.allProductsChipID
+    @Published public var segment: FollowSegment = .all
+    @Published public var followedTopics: [TopicItem] = []
+    @Published public var selectedTopicTag: String = FollowViewModel.allTopicsChipID
+    @Published public var followedProducts: [ProductItem] = []
+    @Published public var selectedProductID: String = FollowViewModel.allProductsChipID
 
-    public private(set) var rowsBySegment: [FollowSegment: [HomeFeedRow]] = [:]
-    public private(set) var loadingSegments: Set<FollowSegment> = []
-    public private(set) var loadedSegments: Set<FollowSegment> = []
-    public private(set) var loadingMoreSegments: Set<FollowSegment> = []
-    public private(set) var hasMoreBySegment: [FollowSegment: Bool] = [:]
-    public private(set) var errorBySegment: [FollowSegment: String] = [:]
+    @Published public private(set) var rowsBySegment: [FollowSegment: [HomeFeedRow]] = [:]
+    @Published public private(set) var loadingSegments: Set<FollowSegment> = []
+    @Published public private(set) var loadedSegments: Set<FollowSegment> = []
+    @Published public private(set) var loadingMoreSegments: Set<FollowSegment> = []
+    @Published public private(set) var hasMoreBySegment: [FollowSegment: Bool] = [:]
+    @Published public private(set) var errorBySegment: [FollowSegment: String] = [:]
 
     private var pageBySegment: [FollowSegment: Int] = [:]
     private var activeTasks: [FollowSegment: Task<Void, Never>] = [:]

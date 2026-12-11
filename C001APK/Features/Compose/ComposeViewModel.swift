@@ -1,11 +1,10 @@
 import CoolapkKit
 import Foundation
-import Observation
+import Combine
 import UIKit
 
 @MainActor
-@Observable
-public final class ComposeViewModel {
+public final class ComposeViewModel : ObservableObject {
     public struct PickedImage: Identifiable {
         public let id = UUID()
         public let image: UIImage
@@ -32,16 +31,16 @@ public final class ComposeViewModel {
         }
     }
 
-    public var text = ""
-    public var pickedImages: [PickedImage] = []
-    public var isSubmitting = false
-    public var isSelfOnly = false
-    public var subTabOption: ProductSubTabOption = .none
-    public var finalPriceInput = ""
-    public var configNameInput = ""
-    public var batteryHoursInput = ""
-    public var antutuScoreInput = ""
-    public var feedbackLevel = "2"
+    @Published public var text = ""
+    @Published public var pickedImages: [PickedImage] = []
+    @Published public var isSubmitting = false
+    @Published public var isSelfOnly = false
+    @Published public var subTabOption: ProductSubTabOption = .none
+    @Published public var finalPriceInput = ""
+    @Published public var configNameInput = ""
+    @Published public var batteryHoursInput = ""
+    @Published public var antutuScoreInput = ""
+    @Published public var feedbackLevel = "2"
 
     public init() {}
 

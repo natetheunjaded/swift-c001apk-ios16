@@ -44,7 +44,7 @@ private enum SortBarExtractor {
 public struct TopicDetailView: View {
     public let tag: String
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var topic: TopicItem?
     @State private var activeTabID = "lastupdate_desc"
     @State private var scrolledTabID: String? = "lastupdate_desc"
@@ -60,7 +60,7 @@ public struct TopicDetailView: View {
     @State private var hasMoreByTab: [String: Bool] = [:]
     @State private var isTogglingFollow = false
     @State private var headerScroll = EntityHeaderScrollCoordinator<String>(initialHeaderHeight: 100, initialStripHeight: 52)
-    @State private var pagerAligner = HorizontalPagerAligner()
+    @StateObject private var pagerAligner = HorizontalPagerAligner()
     @State private var hasInitialized = false
     @State private var didResolveTopicMetadata = false
 
@@ -156,14 +156,14 @@ public struct TopicDetailView: View {
                                                 Color.clear
                                             }
                                         }
-                                        .containerRelativeFrame(.horizontal)
+                                        .compatContainerRelativeFrameHorizontal()
                                         .frame(maxHeight: .infinity)
                                         .id(tabItem.id)
                                     }
                                 }
-                                .scrollTargetLayout()
+                                .compatScrollTargetLayout()
                             }
-                            .scrollTargetBehavior(.paging)
+                            .compatScrollTargetBehavior(.paging)
                             .scrollPosition(id: $scrolledTabID)
                             .scrollClipDisabled()
                             .onAppear {
@@ -173,20 +173,7 @@ public struct TopicDetailView: View {
                                     horizontalProxy.scrollTo(activeTabID, anchor: .leading)
                                 }
                             }
-                            .onScrollGeometryChange(for: HorizontalPagerGeometry.self) { geo in
-                                HorizontalPagerGeometry(
-                                    containerWidth: geo.containerSize.width,
-                                    contentWidth: geo.contentSize.width,
-                                    offsetX: geo.contentOffset.x + geo.contentInsets.leading
-                                )
-                            } action: { _, pagerGeo in
-                                pagerAligner.syncIfNeeded(
-                                    geometry: pagerGeo,
-                                    tabIDs: activeTabs.map(\.id),
-                                    proxy: horizontalProxy
-                                ) { scrolledTabID = $0 }
                             }
-                        }
 
                         PinnedEntityHeaderOverlay(
                             coordinator: headerScroll,
@@ -210,7 +197,7 @@ public struct TopicDetailView: View {
                                         activeTabID = option.id
                                     },
                                     onReselect: { option in
-                                        withAnimation(.snappy) {
+                                        withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                                             proxy.scrollTo("topic-top-\(option.id)", anchor: .top)
                                         }
                                     }
@@ -235,7 +222,7 @@ public struct TopicDetailView: View {
                         isDisabled: isTogglingFollow,
                         fallbackSystemImage: "number",
                         onTapAvatar: {
-                            withAnimation(.snappy) {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                                 proxy.scrollTo("topic-top-\(selectedTabItem.id)", anchor: .top)
                             }
                         },
@@ -287,19 +274,19 @@ public struct TopicDetailView: View {
                     }
                 }
             }
-            .animation(.snappy(duration: 0.24), value: !currentSortOptions.isEmpty)
-            .onChange(of: scrolledTabID) { _, newValue in
+            .animation(.spring(response: 0.24, dampingFraction: 0.85), value: !currentSortOptions.isEmpty)
+            .onChange(of: scrolledTabID) { newValue in
                 guard !pagerAligner.shouldIgnoreScrolledChange(newValue) else { return }
                 if let newValue, newValue != activeTabID {
                     activeTabID = newValue
                 }
             }
-            .onChange(of: activeTabID) { _, newValue in
+            .onChange(of: activeTabID) { newValue in
                 appState.pageTabSelections["topic-\(tag)"] = newValue
                 headerScroll.switchToTab(newValue)
                 failedTabs.remove(newValue)
                 if scrolledTabID != newValue, pagerAligner.pendingTabID == nil {
-                    withAnimation(.snappy(duration: 0.24)) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                         scrolledTabID = newValue
                     }
                 }
@@ -502,7 +489,7 @@ public struct TopicDetailView: View {
                                 Task { await reloadFeeds(for: tabItem, force: false) }
                             }
                     } else if hasFailed && rows.isEmpty {
-                        ContentUnavailableView {
+                        CompatContentUnavailableViewBuilder {
                             Label("加载失败", systemImage: "exclamationmark.triangle")
                         } description: {
                             Text("未能加载该分类内容")
@@ -514,7 +501,7 @@ public struct TopicDetailView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 200)
                     } else if rows.isEmpty {
-                        ContentUnavailableView("暂无话题动态", systemImage: "number")
+                        CompatContentUnavailableView("暂无话题动态", systemImage: "number")
                             .frame(maxWidth: .infinity, minHeight: 200)
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { idx, row in
@@ -533,12 +520,6 @@ public struct TopicDetailView: View {
                     .frame(width: 0, height: 0)
                     .allowsHitTesting(false)
             }
-        }
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .onScrollGeometryChange(for: CGFloat.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top
-        } action: { _, newOffset in
-            headerScroll.recordScrollOffset(newOffset, for: tabItem.id)
         }
         .task(id: "\(tabItem.id)-\(isCurrentTab)-\(didResolveTopicMetadata)") {
             guard isCurrentTab,
@@ -753,7 +734,7 @@ public struct ProductDetailView: View {
     public let productID: String
     public let initialTitle: String?
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var product: ProductItem?
     @State private var apiTabs: [HomeSection] = []
     @State private var activeTabID = "all_product_feeds"
@@ -771,7 +752,7 @@ public struct ProductDetailView: View {
     @State private var isLoadingHeader = true
     @State private var isTogglingFollow = false
     @State private var headerScroll = EntityHeaderScrollCoordinator<String>(initialHeaderHeight: 112, initialStripHeight: 52)
-    @State private var pagerAligner = HorizontalPagerAligner()
+    @StateObject private var pagerAligner = HorizontalPagerAligner()
     @State private var hasInitialized = false
     @State private var didResolveProductTabs = false
 
@@ -896,14 +877,14 @@ public struct ProductDetailView: View {
                                                 Color.clear
                                             }
                                         }
-                                        .containerRelativeFrame(.horizontal)
+                                        .compatContainerRelativeFrameHorizontal()
                                         .frame(maxHeight: .infinity)
                                         .id(chip.id)
                                     }
                                 }
-                                .scrollTargetLayout()
+                                .compatScrollTargetLayout()
                             }
-                            .scrollTargetBehavior(.paging)
+                            .compatScrollTargetBehavior(.paging)
                             .scrollPosition(id: $scrolledTabID)
                             .scrollClipDisabled()
                             .onAppear {
@@ -913,20 +894,7 @@ public struct ProductDetailView: View {
                                     horizontalProxy.scrollTo(activeTabID, anchor: .leading)
                                 }
                             }
-                            .onScrollGeometryChange(for: HorizontalPagerGeometry.self) { geo in
-                                HorizontalPagerGeometry(
-                                    containerWidth: geo.containerSize.width,
-                                    contentWidth: geo.contentSize.width,
-                                    offsetX: geo.contentOffset.x + geo.contentInsets.leading
-                                )
-                            } action: { _, pagerGeo in
-                                pagerAligner.syncIfNeeded(
-                                    geometry: pagerGeo,
-                                    tabIDs: activeChips.map(\.id),
-                                    proxy: horizontalProxy
-                                ) { scrolledTabID = $0 }
                             }
-                        }
 
                         PinnedEntityHeaderOverlay(
                             coordinator: headerScroll,
@@ -970,7 +938,7 @@ public struct ProductDetailView: View {
                                         activeTabID = chip.id
                                     },
                                     onReselect: { chip in
-                                        withAnimation(.snappy) {
+                                        withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                                             proxy.scrollTo("product-top-\(chip.id)", anchor: .top)
                                         }
                                     }
@@ -1000,7 +968,7 @@ public struct ProductDetailView: View {
                         isDisabled: isTogglingFollow,
                         fallbackSystemImage: "iphone",
                         onTapAvatar: {
-                            withAnimation(.snappy) {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                                 proxy.scrollTo("product-top-\(activeTabID)", anchor: .top)
                             }
                         },
@@ -1053,19 +1021,19 @@ public struct ProductDetailView: View {
                     }
                 }
             }
-            .animation(.snappy(duration: 0.24), value: !currentSortOptions.isEmpty)
-            .onChange(of: scrolledTabID) { _, newValue in
+            .animation(.spring(response: 0.24, dampingFraction: 0.85), value: !currentSortOptions.isEmpty)
+            .onChange(of: scrolledTabID) { newValue in
                 guard !pagerAligner.shouldIgnoreScrolledChange(newValue) else { return }
                 if let newValue, newValue != activeTabID {
                     activeTabID = newValue
                 }
             }
-            .onChange(of: activeTabID) { _, newValue in
+            .onChange(of: activeTabID) { newValue in
                 appState.pageTabSelections["product-\(productID)"] = newValue
                 headerScroll.switchToTab(newValue)
                 failedTabs.remove(newValue)
                 if scrolledTabID != newValue, pagerAligner.pendingTabID == nil {
-                    withAnimation(.snappy(duration: 0.24)) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                         scrolledTabID = newValue
                     }
                 }
@@ -1138,7 +1106,7 @@ public struct ProductDetailView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 48)
                     } else if hasFailed && rows.isEmpty {
-                        ContentUnavailableView {
+                        CompatContentUnavailableViewBuilder {
                             Label("加载失败", systemImage: "exclamationmark.triangle")
                         } description: {
                             Text("未能加载该分类内容")
@@ -1150,7 +1118,7 @@ public struct ProductDetailView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 200)
                     } else if rows.isEmpty {
-                        ContentUnavailableView("暂无该机型动态", systemImage: "iphone")
+                        CompatContentUnavailableView("暂无该机型动态", systemImage: "iphone")
                             .frame(maxWidth: .infinity, minHeight: 200)
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { idx, row in
@@ -1169,12 +1137,6 @@ public struct ProductDetailView: View {
                     .frame(width: 0, height: 0)
                     .allowsHitTesting(false)
             }
-        }
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .onScrollGeometryChange(for: CGFloat.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top
-        } action: { _, newOffset in
-            headerScroll.recordScrollOffset(newOffset, for: chip.id)
         }
         .task(id: "\(chip.id)-\(isCurrentTab)-\(didResolveProductTabs)") {
             guard isCurrentTab,
@@ -1250,7 +1212,6 @@ public struct ProductDetailView: View {
                         }
                     }
                 }
-                .scrollEdgeEffectHidden(true)
             }
 
             if !product.ratingDimensions.isEmpty {
@@ -1310,7 +1271,7 @@ public struct ProductDetailView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 48)
         } else if variants.isEmpty && generalSpecs.isEmpty {
-            ContentUnavailableView("暂无公开参数与版本配置", systemImage: "cpu")
+            CompatContentUnavailableView("暂无公开参数与版本配置", systemImage: "cpu")
                 .frame(maxWidth: .infinity, minHeight: 200)
         } else {
             VStack(alignment: .leading, spacing: 12) {
@@ -1340,7 +1301,7 @@ public struct ProductDetailView: View {
                                 ForEach(variants) { variant in
                                     let isSelected = activeVariant?.id == variant.id
                                     Button {
-                                        withAnimation(.snappy(duration: 0.2)) {
+                                        withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                                             selectedVariantID = variant.id
                                         }
                                         Task { await loadVariantSpecsIfNeeded(variant.id) }
@@ -1691,7 +1652,7 @@ public struct AppDetailView: View {
     public let appID: String
     public let initialTitle: String?
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
     @State private var app: AppItem?
@@ -1815,7 +1776,7 @@ public struct AppDetailView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 40)
                     } else if comments.isEmpty {
-                        ContentUnavailableView("暂无应用评价", systemImage: "bubble.right")
+                        CompatContentUnavailableView("暂无应用评价", systemImage: "bubble.right")
                             .frame(maxWidth: .infinity, minHeight: 160)
                     } else {
                         ForEach(Array(comments.enumerated()), id: \.element.id) { idx, row in
@@ -1828,15 +1789,6 @@ public struct AppDetailView: View {
                 }
                     .padding(.top, 8)
                     .padding(.bottom, 12)
-                }
-            }
-            .onScrollGeometryChange(for: CGFloat.self) { geo in
-                geo.contentOffset.y + geo.contentInsets.top
-            } action: { _, offset in
-                if !showCollapsedNavToolbar && offset > 60 {
-                    showCollapsedNavToolbar = true
-                } else if showCollapsedNavToolbar && offset < 36 {
-                    showCollapsedNavToolbar = false
                 }
             }
             .refreshable {
@@ -1861,7 +1813,7 @@ public struct AppDetailView: View {
                         isDisabled: isTogglingFollow,
                         fallbackSystemImage: "app.fill",
                         onTapAvatar: {
-                            withAnimation(.snappy) { proxy.scrollTo("app-top", anchor: .top) }
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { proxy.scrollTo("app-top", anchor: .top) }
                         },
                         onTapFollow: {
                             Task { await toggleFollow(app) }
@@ -1970,7 +1922,7 @@ public struct AppDetailView: View {
         let targetID = effectiveCommentAppID
         do {
             let fetched = try await API.appComments(id: targetID, page: 1, listType: sortMode)
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                 comments = fetched
             }
             hasMore = !fetched.isEmpty
@@ -2002,7 +1954,7 @@ public struct AppDetailView: View {
         let next = !current.isFollowed
         let prevCount = current.followNum
         let targetID = (!current.id.isEmpty && current.id != "0") ? current.id : appID
-        withAnimation(.snappy(duration: 0.2)) {
+        withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
             app?.isFollowed = next
             if next {
                 app?.followNum += 1
@@ -2019,7 +1971,7 @@ public struct AppDetailView: View {
         } catch {
             let msg = error.localizedDescription
             if next && (msg.contains("已经关注") || msg.contains("不能重复") || msg.contains("已关注")) {
-                withAnimation(.snappy(duration: 0.2)) {
+                withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                     app?.isFollowed = true
                     app?.followNum = prevCount
                 }
@@ -2028,7 +1980,7 @@ public struct AppDetailView: View {
                 }
                 appState.showToast("已关注应用")
             } else if !next && (msg.contains("未关注") || msg.contains("还没有关注")) {
-                withAnimation(.snappy(duration: 0.2)) {
+                withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                     app?.isFollowed = false
                     app?.followNum = prevCount
                 }
@@ -2036,7 +1988,7 @@ public struct AppDetailView: View {
                     appState.cacheAppDetail(updated, explicitFollowChange: true)
                 }
             } else {
-                withAnimation(.snappy(duration: 0.2)) {
+                withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                     app?.isFollowed = !next
                     app?.followNum = prevCount
                 }
@@ -2052,7 +2004,7 @@ public struct DyhDetailView: View {
     public let dyhID: String
     public let initialTitle: String?
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var dyh: DyhItem?
     @State private var rows: [HomeFeedRow] = []
     @State private var hasLoaded = false
@@ -2113,7 +2065,7 @@ public struct DyhDetailView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 48)
                     } else if rows.isEmpty {
-                        ContentUnavailableView("暂无看看号文章", systemImage: "newspaper")
+                        CompatContentUnavailableView("暂无看看号文章", systemImage: "newspaper")
                             .frame(maxWidth: .infinity, minHeight: 200)
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { idx, row in
@@ -2127,15 +2079,6 @@ public struct DyhDetailView: View {
                 }
                     .padding(.top, 8)
                     .padding(.bottom, 12)
-                }
-            }
-            .onScrollGeometryChange(for: CGFloat.self) { geo in
-                geo.contentOffset.y + geo.contentInsets.top
-            } action: { _, offset in
-                if !showCollapsedNavToolbar && offset > 60 {
-                    showCollapsedNavToolbar = true
-                } else if showCollapsedNavToolbar && offset < 36 {
-                    showCollapsedNavToolbar = false
                 }
             }
             .refreshable {
@@ -2156,7 +2099,7 @@ public struct DyhDetailView: View {
                         isDisabled: isTogglingFollow,
                         fallbackSystemImage: "newspaper.fill",
                         onTapAvatar: {
-                            withAnimation(.snappy) { proxy.scrollTo("dyh-top", anchor: .top) }
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { proxy.scrollTo("dyh-top", anchor: .top) }
                         },
                         onTapFollow: {
                             Task { await toggleFollow(dyh) }
@@ -2244,7 +2187,7 @@ public struct DyhDetailView: View {
         defer { isTogglingFollow = false }
         let next = !current.isFollowed
         let targetID = (!current.id.isEmpty && current.id != "0") ? current.id : dyhID
-        withAnimation(.snappy(duration: 0.2)) {
+        withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
             dyh?.isFollowed = next
             if next {
                 dyh?.followNum += 1
@@ -2261,7 +2204,7 @@ public struct DyhDetailView: View {
         } catch {
             let msg = error.localizedDescription
             if next && (msg.contains("已经关注") || msg.contains("不能重复") || msg.contains("已关注") || msg.contains("已订阅")) {
-                withAnimation(.snappy(duration: 0.2)) {
+                withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                     dyh?.isFollowed = true
                 }
                 if let updated = dyh {
@@ -2269,14 +2212,14 @@ public struct DyhDetailView: View {
                 }
                 appState.showToast("已订阅")
             } else if !next && (msg.contains("未关注") || msg.contains("还没有关注") || msg.contains("未订阅")) {
-                withAnimation(.snappy(duration: 0.2)) {
+                withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                     dyh?.isFollowed = false
                 }
                 if let updated = dyh {
                     appState.cacheDyhDetail(updated, explicitFollowChange: true)
                 }
             } else {
-                withAnimation(.snappy(duration: 0.2)) {
+                withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                     dyh?.isFollowed = !next
                     if next, (dyh?.followNum ?? 0) > 0 {
                         dyh?.followNum -= 1
@@ -2394,7 +2337,7 @@ public struct CollectionDetailView: View {
     public let collectionID: String
     public let initialTitle: String?
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var collection: CollectionItem?
     @State private var serverTabs: [CollectionDynamicTab] = []
     @State private var rowsByTab: [String: [HomeFeedRow]] = [:]
@@ -2532,7 +2475,7 @@ public struct CollectionDetailView: View {
                         ForEach(Array(colTabs.enumerated()), id: \.element.id) { tabIdx, tab in
                             if !headerScroll.isTabMounted(tab.id, index: tabIdx, activeIndex: activeColIdx) {
                                 Color.clear
-                                    .containerRelativeFrame(.horizontal)
+                                    .compatContainerRelativeFrameHorizontal()
                                     .frame(maxHeight: .infinity)
                                     .id(tab.id)
                             } else {
@@ -2591,7 +2534,7 @@ public struct CollectionDetailView: View {
                                                 .frame(maxWidth: .infinity)
                                                 .padding(.vertical, 48)
                                         } else if tabRows.isEmpty && filteredLocalOnly.isEmpty {
-                                            ContentUnavailableView(
+                                            CompatContentUnavailableView(
                                                 isAllTab ? "暂无收藏内容" : "暂无\(tab.title)内容",
                                                 systemImage: "star"
                                             )
@@ -2650,12 +2593,6 @@ public struct CollectionDetailView: View {
                                         .allowsHitTesting(false)
                                 }
                             }
-                            .scrollEdgeEffectStyle(.soft, for: .top)
-                            .onScrollGeometryChange(for: CGFloat.self) { geo in
-                                geo.contentOffset.y + geo.contentInsets.top
-                            } action: { _, newOffset in
-                                headerScroll.recordScrollOffset(newOffset, for: tab.id)
-                            }
                             .refreshable {
                                 if isAllTab {
                                     await reload()
@@ -2663,15 +2600,15 @@ public struct CollectionDetailView: View {
                                     await loadTab(tab, force: true)
                                 }
                             }
-                            .containerRelativeFrame(.horizontal)
+                            .compatContainerRelativeFrameHorizontal()
                             .frame(maxHeight: .infinity)
                             .id(tab.id)
                             }
                         }
                     }
-                    .scrollTargetLayout()
+                    .compatScrollTargetLayout()
                 }
-                .scrollTargetBehavior(.paging)
+                .compatScrollTargetBehavior(.paging)
                 .scrollPosition(id: $scrolledTabID)
                 .scrollClipDisabled()
 
@@ -2768,22 +2705,22 @@ public struct CollectionDetailView: View {
                         titleProvider: \.title,
                         onSelect: { selectedTabID = $0.id },
                         onReselect: { current in
-                            withAnimation(.snappy) {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                                 proxy.scrollTo("col-top-\(current.id)", anchor: .top)
                             }
                         }
                     )
                 }
             }
-            .onChange(of: scrolledTabID) { _, next in
+            .onChange(of: scrolledTabID) { next in
                 if let next, next != selectedTabID {
                     selectedTabID = next
                 }
             }
-            .onChange(of: selectedTabID) { _, next in
+            .onChange(of: selectedTabID) { next in
                 headerScroll.switchToTab(next)
                 if scrolledTabID != next {
-                    withAnimation(.snappy(duration: 0.24)) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                         scrolledTabID = next
                     }
                 }
@@ -2810,7 +2747,7 @@ public struct CollectionDetailView: View {
                             fallbackSystemImage: fallbackIcon,
                             fallbackTint: fallbackColor,
                             onTapAvatar: {
-                                withAnimation(.snappy) { proxy.scrollTo("col-top-\(selectedTabID)", anchor: .top) }
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { proxy.scrollTo("col-top-\(selectedTabID)", anchor: .top) }
                             },
                             onTapFollow: {
                                 Task { await toggleFollow(collection) }
@@ -2827,7 +2764,7 @@ public struct CollectionDetailView: View {
                             fallbackSystemImage: fallbackIcon,
                             fallbackTint: fallbackColor,
                             onTapAvatar: {
-                                withAnimation(.snappy) { proxy.scrollTo("col-top-\(selectedTabID)", anchor: .top) }
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { proxy.scrollTo("col-top-\(selectedTabID)", anchor: .top) }
                             },
                             onTapFollow: {}
                         )
@@ -2842,7 +2779,7 @@ public struct CollectionDetailView: View {
                             fallbackSystemImage: fallbackIcon,
                             fallbackTint: fallbackColor,
                             onTapAvatar: {
-                                withAnimation(.snappy) { proxy.scrollTo("col-top-\(selectedTabID)", anchor: .top) }
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { proxy.scrollTo("col-top-\(selectedTabID)", anchor: .top) }
                             },
                             onTapFollow: {}
                         )
@@ -3130,7 +3067,7 @@ public struct AlbumDetailView: View {
     public let albumID: String
     public let initialTitle: String?
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var album: AlbumItem?
     @State private var apps: [AppItem] = []
     @State private var feedRows: [HomeFeedRow] = []
@@ -3228,7 +3165,7 @@ public struct AlbumDetailView: View {
                     }
 
                     if apps.isEmpty && feedRows.isEmpty {
-                        ContentUnavailableView("暂无应用集内容", systemImage: "square.stack.3d.up")
+                        CompatContentUnavailableView("暂无应用集内容", systemImage: "square.stack.3d.up")
                             .frame(maxWidth: .infinity, minHeight: 200)
                     }
                 }
@@ -3304,7 +3241,7 @@ public struct EventDetailView: View {
     public let eventID: String
     public let initialEvent: EventItem?
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
     @State private var event: EventItem?
@@ -3398,7 +3335,7 @@ public struct EventDetailView: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
                                     .background(Color.accentColor.opacity(0.14), in: Capsule())
-                                    .glassEffect(.regular.interactive(), in: .capsule)
+                                    .compatGlassCapsule(interactive: true)
                                     .foregroundStyle(Color.accentColor)
                             }
                             .buttonStyle(.plain)
@@ -3414,7 +3351,7 @@ public struct EventDetailView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 48)
                 } else if rows.isEmpty && event == nil {
-                    ContentUnavailableView("暂无活动内容", systemImage: "calendar.badge.exclamationmark")
+                    CompatContentUnavailableView("暂无活动内容", systemImage: "calendar.badge.exclamationmark")
                         .frame(maxWidth: .infinity, minHeight: 220)
                 } else if !rows.isEmpty {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { idx, row in
@@ -3425,7 +3362,7 @@ public struct EventDetailView: View {
                             }
                     }
                 } else {
-                    ContentUnavailableView("暂无更多活动动态", systemImage: "sparkles")
+                    CompatContentUnavailableView("暂无更多活动动态", systemImage: "sparkles")
                         .frame(maxWidth: .infinity, minHeight: 160)
                 }
             }
@@ -3490,7 +3427,7 @@ public struct PageFeedView: View {
     public let link: String
     public let title: String
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var subTabs: [HomeSection] = []
     @State private var selectedTabID: String = ""
     @State private var scrolledTabID: String?
@@ -3503,7 +3440,7 @@ public struct PageFeedView: View {
     @State private var loadingMoreTabs: Set<String> = []
     @State private var pageByTab: [String: Int] = [:]
     @State private var hasMoreByTab: [String: Bool] = [:]
-    @State private var pagerAligner = HorizontalPagerAligner()
+    @StateObject private var pagerAligner = HorizontalPagerAligner()
     @State private var hasInitialized = false
     @State private var didResolveInitialLayout = false
     @State private var configVariants: [ProductConfigVariant] = []
@@ -3616,29 +3553,16 @@ public struct PageFeedView: View {
                                             Color.clear
                                         }
                                     }
-                                    .containerRelativeFrame(.horizontal)
+                                    .compatContainerRelativeFrameHorizontal()
                                     .frame(maxHeight: .infinity)
                                     .id(item.id)
                                 }
                             }
-                            .scrollTargetLayout()
+                            .compatScrollTargetLayout()
                         }
-                        .scrollTargetBehavior(.paging)
+                        .compatScrollTargetBehavior(.paging)
                         .scrollPosition(id: $scrolledTabID)
-                        .onScrollGeometryChange(for: HorizontalPagerGeometry.self) { geo in
-                            HorizontalPagerGeometry(
-                                containerWidth: geo.containerSize.width,
-                                contentWidth: geo.contentSize.width,
-                                offsetX: geo.contentOffset.x + geo.contentInsets.leading
-                            )
-                        } action: { _, pagerGeo in
-                            pagerAligner.syncIfNeeded(
-                                geometry: pagerGeo,
-                                tabIDs: subTabs.map(\.id),
-                                proxy: horizontalProxy
-                            ) { scrolledTabID = $0 }
                         }
-                    }
                 }
             }
             .scrollClipDisabled()
@@ -3646,7 +3570,7 @@ public struct PageFeedView: View {
             .navigationTitle(subTabs.isEmpty ? title : "")
             .navigationBarTitleDisplayMode(.inline)
             .c001MinimalBackButton(isActive: !subTabs.isEmpty)
-            .animation(.snappy(duration: 0.24), value: subTabs.isEmpty)
+            .animation(.spring(response: 0.24, dampingFraction: 0.85), value: subTabs.isEmpty)
             .toolbar {
                 if !subTabs.isEmpty {
                     ToolbarItem(placement: .topBarLeading) {
@@ -3660,12 +3584,12 @@ public struct PageFeedView: View {
                             ),
                             onSelect: { item in
                                 pagerAligner.clear()
-                                withAnimation(.snappy(duration: 0.24)) {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                     selectedTabID = item.id
                                 }
                             },
                             onReselect: { item in
-                                withAnimation(.snappy) {
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                                     proxy.scrollTo("page-top-\(item.id)", anchor: .top)
                                 }
                             }
@@ -3711,7 +3635,7 @@ public struct PageFeedView: View {
                     }
                 }
             }
-            .animation(.snappy(duration: 0.24), value: !currentSortOptions.isEmpty)
+            .animation(.spring(response: 0.24, dampingFraction: 0.85), value: !currentSortOptions.isEmpty)
             .sheet(isPresented: $showConfigCompareSheet) {
                 ProductCompareSheet(
                     productTitle: title.isEmpty ? "版本配置对比" : title,
@@ -3719,19 +3643,19 @@ public struct PageFeedView: View {
                     preloadedSectionsByID: [:]
                 )
             }
-            .onChange(of: scrolledTabID) { _, newValue in
+            .onChange(of: scrolledTabID) { newValue in
                 guard !pagerAligner.shouldIgnoreScrolledChange(newValue) else { return }
                 if let newValue, newValue != selectedTabID {
                     selectedTabID = newValue
                 }
             }
-            .onChange(of: selectedTabID) { _, newID in
+            .onChange(of: selectedTabID) { newID in
                 if !newID.isEmpty {
                     appState.pageTabSelections["page-\(link)"] = newID
                     failedTabs.remove(newID)
                 }
                 if scrolledTabID != newID, pagerAligner.pendingTabID == nil {
-                    withAnimation(.snappy(duration: 0.24)) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                         scrolledTabID = newID
                     }
                 }
@@ -3761,7 +3685,7 @@ public struct PageFeedView: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if hasFailed && rows.isEmpty {
-                ContentUnavailableView {
+                CompatContentUnavailableViewBuilder {
                     Label("加载失败", systemImage: "exclamationmark.triangle")
                 } description: {
                     Text("未能加载该分类内容")
@@ -3781,7 +3705,7 @@ public struct PageFeedView: View {
             } else if rows.isEmpty && !configVariants.isEmpty {
                 configVariantsScrollView()
             } else if rows.isEmpty {
-                ContentUnavailableView("暂无内容", systemImage: "tray")
+                CompatContentUnavailableView("暂无内容", systemImage: "tray")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -3811,7 +3735,6 @@ public struct PageFeedView: View {
                         await loadSubTab(tabID: tabID, url: tabURL, force: true)
                     }
                 }
-                .scrollEdgeEffectStyle(.soft, for: .top)
             }
         }
         .task(id: "\(tabID)-\(isCurrentTab)-\(didResolveInitialLayout)") {
@@ -3831,7 +3754,7 @@ public struct PageFeedView: View {
             VStack(spacing: 0) {
                 Color.clear.frame(height: 10)
                 LazyVStack(spacing: 10) {
-                    ForEach(Array(configVariants.enumerated()), id: \.offset) { _, variant in
+                    ForEach(Array(configVariants.enumerated()), id: \.offset) { variant in
                         Button {
                             if configVariants.count >= 2 {
                                 showConfigCompareSheet = true
@@ -3870,7 +3793,6 @@ public struct PageFeedView: View {
                 .padding(.bottom, 16)
             }
         }
-        .scrollEdgeEffectStyle(.soft, for: .top)
     }
 
     private func applySortExtraction(_ rawRows: [HomeFeedRow], for tabID: String) -> [HomeFeedRow] {
@@ -4152,7 +4074,7 @@ public struct PageFeedView: View {
 public struct CoolPicView: View {
     public let initialTag: String
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var sortType = "recommend"
     @State private var scrolledSort: String? = "recommend"
     @State private var rowsBySort: [String: [HomeFeedRow]] = [:]
@@ -4182,14 +4104,14 @@ public struct CoolPicView: View {
                 LazyHStack(spacing: 0) {
                     ForEach(sortOptions) { option in
                         coolPicPage(sort: option.id)
-                            .containerRelativeFrame(.horizontal)
+                            .compatContainerRelativeFrameHorizontal()
                             .frame(maxHeight: .infinity)
                             .id(option.id)
                     }
                 }
-                .scrollTargetLayout()
+                .compatScrollTargetLayout()
             }
-            .scrollTargetBehavior(.paging)
+            .compatScrollTargetBehavior(.paging)
             .scrollPosition(id: $scrolledSort)
             .scrollClipDisabled()
             .c001PageBackground()
@@ -4204,27 +4126,27 @@ public struct CoolPicView: View {
                         titleProvider: \.title,
                         budget: ToolbarStripBudget(hasBackButton: true),
                         onSelect: { option in
-                            withAnimation(.snappy(duration: 0.24)) {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                 sortType = option.id
                             }
                         },
                         onReselect: { option in
-                            withAnimation(.snappy) {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                                 proxy.scrollTo("coolpic-top-\(option.id)", anchor: .top)
                             }
                         }
                     )
                 }
             }
-            .onChange(of: scrolledSort) { _, newValue in
+            .onChange(of: scrolledSort) { newValue in
                 if let newValue, newValue != sortType {
                     sortType = newValue
                 }
             }
-            .onChange(of: sortType) { _, newValue in
+            .onChange(of: sortType) { newValue in
                 appState.pageTabSelections["coolpic-\(initialTag)"] = newValue
                 if scrolledSort != newValue {
-                    withAnimation(.snappy(duration: 0.24)) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                         scrolledSort = newValue
                     }
                 }
@@ -4254,7 +4176,7 @@ public struct CoolPicView: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let error = errorBySort[sort], rows.isEmpty {
-            ContentUnavailableView {
+            CompatContentUnavailableViewBuilder {
                 Label("加载失败", systemImage: "wifi.exclamationmark")
             } description: {
                 Text(error)
@@ -4269,7 +4191,7 @@ public struct CoolPicView: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if rows.isEmpty {
-            ContentUnavailableView("暂无酷图内容", systemImage: "photo.on.rectangle.angled")
+            CompatContentUnavailableView("暂无酷图内容", systemImage: "photo.on.rectangle.angled")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
@@ -4465,7 +4387,7 @@ public struct ProductCompareSheet: View {
                             ForEach(variants) { variant in
                                 let isSelected = selectedIDs.contains(variant.id)
                                 Button {
-                                    withAnimation(.snappy(duration: 0.2)) {
+                                    withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                                         if isSelected {
                                             if selectedIDs.count > 1 {
                                                 selectedIDs.removeAll { $0 == variant.id }
@@ -4500,7 +4422,7 @@ public struct ProductCompareSheet: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Toggle("仅看差异项", isOn: $highlightDifferencesOnly.animation(.snappy))
+                        Toggle("仅看差异项", isOn: $highlightDifferencesOnly.animation(.spring(response: 0.32, dampingFraction: 0.85)))
                             .font(.caption.weight(.medium))
                             .fixedSize()
                     }
@@ -4598,7 +4520,7 @@ public struct ProductCategoryBrowserView: View {
 
     public let initialCategory: String?
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
     @State private var groups: [ProductCategoryGroup]
@@ -4748,14 +4670,12 @@ public struct ProductCategoryBrowserView: View {
                             .padding(.top, 120)
                     }
                     .scrollDismissesKeyboard(.immediately)
-                    .scrollEdgeEffectStyle(.soft, for: .top)
                 } else if groups.isEmpty {
                     ScrollView {
-                        ContentUnavailableView("暂无数码分类数据", systemImage: "cpu")
+                        CompatContentUnavailableView("暂无数码分类数据", systemImage: "cpu")
                             .padding(.top, 80)
                     }
                     .scrollDismissesKeyboard(.immediately)
-                    .scrollEdgeEffectStyle(.soft, for: .top)
                 } else if isSearching {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 10) {
@@ -4781,7 +4701,6 @@ public struct ProductCategoryBrowserView: View {
                         )
                     }
                     .scrollDismissesKeyboard(.immediately)
-                    .scrollEdgeEffectStyle(.soft, for: .top)
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: 0) {
@@ -4811,15 +4730,14 @@ public struct ProductCategoryBrowserView: View {
                                     )
                                 }
                                 .scrollDismissesKeyboard(.immediately)
-                                .scrollEdgeEffectStyle(.soft, for: .top)
-                                .containerRelativeFrame(.horizontal)
+                                .compatContainerRelativeFrameHorizontal()
                                 .frame(maxHeight: .infinity)
                                 .id(grp.id)
                             }
                         }
-                        .scrollTargetLayout()
+                        .compatScrollTargetLayout()
                     }
-                    .scrollTargetBehavior(.paging)
+                    .compatScrollTargetBehavior(.paging)
                     .scrollPosition(id: $scrolledGroupID)
                     .scrollClipDisabled()
                 }
@@ -4829,7 +4747,7 @@ public struct ProductCategoryBrowserView: View {
             .navigationTitle(!isSearching && !groups.isEmpty ? "" : "数码品牌分类库")
             .navigationBarTitleDisplayMode(.inline)
             .c001MinimalBackButton(isActive: !isSearching && !groups.isEmpty)
-            .animation(.snappy(duration: 0.24), value: !isSearching && !groups.isEmpty)
+            .animation(.spring(response: 0.24, dampingFraction: 0.85), value: !isSearching && !groups.isEmpty)
             .toolbar {
                 if !isSearching && !groups.isEmpty {
                     ToolbarItem(placement: .topBarLeading) {
@@ -4840,13 +4758,13 @@ public struct ProductCategoryBrowserView: View {
                             budget: ToolbarStripBudget(hasBackButton: true),
                             onSelect: { grp in
                                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                                withAnimation(.snappy(duration: 0.24)) {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                     selectedGroupID = grp.id
                                 }
                             },
                             onReselect: { grp in
                                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                                withAnimation(.snappy) {
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                                     proxy.scrollTo("pcat-top-\(grp.id)", anchor: .top)
                                 }
                             }
@@ -4861,14 +4779,14 @@ public struct ProductCategoryBrowserView: View {
                 prompt: "搜索品牌或数码品类"
             )
             .searchPresentationToolbarBehavior(.avoidHidingContent)
-            .onChange(of: scrolledGroupID) { _, next in
+            .onChange(of: scrolledGroupID) { next in
                 if let next, next != selectedGroupID {
                     selectedGroupID = next
                 }
             }
-            .onChange(of: selectedGroupID) { _, next in
+            .onChange(of: selectedGroupID) { next in
                 if scrolledGroupID != next {
-                    withAnimation(.snappy(duration: 0.24)) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                         scrolledGroupID = next
                     }
                 }

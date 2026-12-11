@@ -2,7 +2,7 @@ name: C001APK
 options:
   bundleIdPrefix: app.asxw
   deploymentTarget:
-    iOS: "26.1"
+    iOS: "16.0"
   createIntermediateGroups: true
   groupSortPosition: top
 settings:
@@ -36,7 +36,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.asxw.s001.ios
         INFOPLIST_FILE: C001APK/Resources/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        IPHONEOS_DEPLOYMENT_TARGET: "26.1"
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

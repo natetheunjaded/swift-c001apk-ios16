@@ -3,11 +3,11 @@ import SwiftUI
 import UIKit
 
 public struct SwipeDeckView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @Environment(\.oledPureBlack) private var oledPureBlack
     @Environment(\.colorScheme) private var colorScheme
-    @State private var viewModel = SwipeDeckViewModel()
+    @StateObject private var viewModel = SwipeDeckViewModel()
     @State private var dragProgress: CGFloat = 0
     @State private var isHorizontalDragging = false
     @State private var canDragCardFromStart = false
@@ -52,7 +52,7 @@ public struct SwipeDeckView: View {
                         .foregroundStyle(.secondary)
                 }
             } else if let error = viewModel.errorMessage, viewModel.cards.isEmpty {
-                ContentUnavailableView {
+                CompatContentUnavailableViewBuilder {
                     Label("暂无图集动态", systemImage: "rectangle.stack.badge.exclamationmark")
                 } description: {
                     Text(error)
@@ -63,7 +63,7 @@ public struct SwipeDeckView: View {
                     .buttonStyle(.borderedProminent)
                 }
             } else if viewModel.cards.isEmpty {
-                ContentUnavailableView("正在准备推荐卡片", systemImage: "rectangle.stack")
+                CompatContentUnavailableView("正在准备推荐卡片", systemImage: "rectangle.stack")
             } else {
                 GeometryReader { geo in
                     let cardWidth = min(max(geo.size.width - 42, 272), 404)
@@ -253,11 +253,11 @@ public struct SwipeDeckView: View {
             await viewModel.reload(appState: appState, force: viewModel.cards.isEmpty)
             preheatUpcomingCards(from: viewModel.currentIndex)
         }
-        .onChange(of: viewModel.sourceMode) { _, _ in
+        .onChange(of: viewModel.sourceMode) { _ in
             guard appState.isSessionBootstrapped, appState.settings.onboardingCompleted else { return }
             Task { await reloadDeck(force: true) }
         }
-        .onChange(of: appState.swipeDoubleTapTrigger) { _, _ in
+        .onChange(of: appState.swipeDoubleTapTrigger) { _ in
             Task { await reloadDeck(force: true) }
         }
     }
@@ -370,7 +370,7 @@ private struct SwipeFeedCardItemView: View {
     let onToggleLike: () -> Void
     let onShareFile: (URL) -> Void
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @Environment(\.oledPureBlack) private var oledPureBlack
     @Environment(\.colorScheme) private var colorScheme
@@ -640,28 +640,28 @@ private struct SwipeFeedCardItemView: View {
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
-                        .glassEffect(.regular, in: .capsule)
+                        .compatGlassCapsule()
                     }
                     if showHDR {
                         Text("HDR")
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .glassEffect(.regular, in: .capsule)
+                            .compatGlassCapsule()
                     }
                     if item.isGif {
                         Text("GIF")
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .glassEffect(.regular, in: .capsule)
+                            .compatGlassCapsule()
                     }
                     if isLong {
                         Text("长图")
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .glassEffect(.regular, in: .capsule)
+                            .compatGlassCapsule()
                     }
                 }
                 .padding(10)

@@ -17,7 +17,7 @@ public struct EngagementListView: View {
     }
 
     public let mode: Mode
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var navPath: [AppRoute] = []
     @State private var modalPushID = UUID()
@@ -39,7 +39,7 @@ public struct EngagementListView: View {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if users.isEmpty && rows.isEmpty {
-                    ContentUnavailableView("暂无记录", systemImage: "list.bullet")
+                    CompatContentUnavailableView("暂无记录", systemImage: "list.bullet")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {

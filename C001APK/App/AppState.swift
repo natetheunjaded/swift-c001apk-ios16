@@ -1,6 +1,6 @@
 import CoolapkKit
 import Foundation
-import Observation
+import Combine
 import SwiftUI
 import UIKit
 
@@ -10,8 +10,7 @@ public struct CaptchaSessionRequest: Identifiable, Sendable {
 }
 
 @MainActor
-@Observable
-public final class AppState {
+public final class AppState : ObservableObject {
     public let accounts = AccountStore()
     public let settings = SettingsStore()
     public let localFollow = LocalFollowStore()
@@ -19,54 +18,54 @@ public final class AppState {
     public let contentFilter = ContentFilterService()
     public let historyAndFav = HistoryAndFavStore()
 
-    public var selectedTab: RootTab = .home
-    public var homeNavigationPath: [AppRoute] = []
-    public var partitionNavigationPath: [AppRoute] = []
-    public var followNavigationPath: [AppRoute] = []
-    public var swipeNavigationPath: [AppRoute] = []
-    public var profileNavigationPath: [AppRoute] = []
-    public var searchNavigationPath: [AppRoute] = []
+    @Published public var selectedTab: RootTab = .home
+    @Published public var homeNavigationPath: [AppRoute] = []
+    @Published public var partitionNavigationPath: [AppRoute] = []
+    @Published public var followNavigationPath: [AppRoute] = []
+    @Published public var swipeNavigationPath: [AppRoute] = []
+    @Published public var profileNavigationPath: [AppRoute] = []
+    @Published public var searchNavigationPath: [AppRoute] = []
 
     /// Incremented whenever the active account changes so views/tasks reset cleanly.
-    public private(set) var sessionVersion: Int = 0
-    public private(set) var isSessionBootstrapped = false
-    public var badge = NotificationBadge()
-    public var currentUserProfile: UserProfile?
+    @Published public private(set) var sessionVersion: Int = 0
+    @Published public private(set) var isSessionBootstrapped = false
+    @Published public var badge = NotificationBadge()
+    @Published public var currentUserProfile: UserProfile?
 
     /// Persistent & session read/unread state tracking for notifications and private message threads.
-    public private(set) var readStateRevision: Int = 0
-    @ObservationIgnored private var readNotificationIDs: Set<String> = []
-    @ObservationIgnored private var readNotificationOrder: [String] = []
-    @ObservationIgnored private var unreadOverrideNotificationIDs: Set<String> = []
-    @ObservationIgnored private var unreadOverrideBucketByID: [String: String] = [:]
-    @ObservationIgnored private var inferredUnreadByBucket: [String: [String]] = [:] {
+    @Published public private(set) var readStateRevision: Int = 0
+    private var readNotificationIDs: Set<String> = []
+    private var readNotificationOrder: [String] = []
+    private var unreadOverrideNotificationIDs: Set<String> = []
+    private var unreadOverrideBucketByID: [String: String] = [:]
+    private var inferredUnreadByBucket: [String: [String]] = [:] {
         didSet { rebuildInferredUnreadIDSet() }
     }
-    @ObservationIgnored private var inferredUnreadIDSet: Set<String> = []
-    @ObservationIgnored private var readThreadTimestamps: [String: TimeInterval] = [:]
-    @ObservationIgnored private var unreadOverrideThreadIDs: Set<String> = []
-    @ObservationIgnored private var lastServerBadge = NotificationBadge()
-    @ObservationIgnored private var locallyReadByBucket: [String: Int] = [:]
+    private var inferredUnreadIDSet: Set<String> = []
+    private var readThreadTimestamps: [String: TimeInterval] = [:]
+    private var unreadOverrideThreadIDs: Set<String> = []
+    private var lastServerBadge = NotificationBadge()
+    private var locallyReadByBucket: [String: Int] = [:]
 
-    public var toastMessage: String?
+    @Published public var toastMessage: String?
     private var toastTask: Task<Void, Never>?
 
-    public var showLoginSheet = false
-    public var showWebLoginSheet = false
-    public var showOnboarding = false
-    public var composeMode: ComposeMode?
-    public var mediaViewer: MediaViewerPresentation?
-    public var videoPlayer: VideoPlayerPresentation?
-    public var activeCaptchaRequest: CaptchaSessionRequest?
+    @Published public var showLoginSheet = false
+    @Published public var showWebLoginSheet = false
+    @Published public var showOnboarding = false
+    @Published public var composeMode: ComposeMode?
+    @Published public var mediaViewer: MediaViewerPresentation?
+    @Published public var videoPlayer: VideoPlayerPresentation?
+    @Published public var activeCaptchaRequest: CaptchaSessionRequest?
     private var captchaContinuations: [CheckedContinuation<String?, Never>] = []
 
-    public var searchQuery: String = ""
-    public var pendingSearchQuery: String?
-    public var homeDoubleTapTrigger: Int = 0
-    public var followDoubleTapTrigger: Int = 0
-    public var swipeDoubleTapTrigger: Int = 0
-    public var feedRefreshTrigger: Int = 0
-    public var pageTabSelections: [String: String] = [:] {
+    @Published public var searchQuery: String = ""
+    @Published public var pendingSearchQuery: String?
+    @Published public var homeDoubleTapTrigger: Int = 0
+    @Published public var followDoubleTapTrigger: Int = 0
+    @Published public var swipeDoubleTapTrigger: Int = 0
+    @Published public var feedRefreshTrigger: Int = 0
+    @Published public var pageTabSelections: [String: String] = [:] {
         didSet {
             if pageTabSelections.count > 120 {
                 let overflow = pageTabSelections.count - 80
@@ -76,28 +75,28 @@ public final class AppState {
             }
         }
     }
-    public var homeSelectedTab: HomeTabType = .feed
-    public var homeSelectedDisplayTabID: String?
-    @ObservationIgnored public var didSyncServerTabsThisLaunch = false
-    public var favoritePickerFeed: FeedItem?
+    @Published public var homeSelectedTab: HomeTabType = .feed
+    @Published public var homeSelectedDisplayTabID: String?
+    @Published public var didSyncServerTabsThisLaunch = false
+    @Published public var favoritePickerFeed: FeedItem?
 
     /// Session-scoped entity caches so navigating across screens pre-fills titles, avatars, and metadata on frame 0.
-    @ObservationIgnored private var cachedFeedDetails: [String: FeedItem] = [:]
-    @ObservationIgnored private var cachedFeedOrder: [String] = []
-    @ObservationIgnored public private(set) var verifiedDetailIDs: Set<String> = []
-    @ObservationIgnored private var cachedUserProfiles: [String: UserProfile] = [:]
-    @ObservationIgnored private var cachedTopics: [String: TopicItem] = [:]
-    @ObservationIgnored private var cachedProducts: [String: ProductItem] = [:]
-    @ObservationIgnored private var cachedApps: [String: AppItem] = [:]
-    @ObservationIgnored private var cachedCollections: [String: CollectionItem] = [:]
-    @ObservationIgnored private var cachedDyhs: [String: DyhItem] = [:]
-    @ObservationIgnored private var knownFollowedEntityKeys: Set<String> = []
-    @ObservationIgnored private var modalPushStack: [(id: UUID, handler: (AppRoute) -> Void)] = []
-    public private(set) var hiddenTabBarSeed: String?
-    public private(set) var hiddenTabBarTab: RootTab?
+    private var cachedFeedDetails: [String: FeedItem] = [:]
+    private var cachedFeedOrder: [String] = []
+    @Published public private(set) var verifiedDetailIDs: Set<String> = []
+    private var cachedUserProfiles: [String: UserProfile] = [:]
+    private var cachedTopics: [String: TopicItem] = [:]
+    private var cachedProducts: [String: ProductItem] = [:]
+    private var cachedApps: [String: AppItem] = [:]
+    private var cachedCollections: [String: CollectionItem] = [:]
+    private var cachedDyhs: [String: DyhItem] = [:]
+    private var knownFollowedEntityKeys: Set<String> = []
+    private var modalPushStack: [(id: UUID, handler: (AppRoute) -> Void)] = []
+    @Published public private(set) var hiddenTabBarSeed: String?
+    @Published public private(set) var hiddenTabBarTab: RootTab?
 
-    @ObservationIgnored private var lastCheckedPasteboardChangeCount: Int = -1
-    @ObservationIgnored private var lastHandledClipboardLinkKey: String = UserDefaults.standard.string(forKey: "c001apk.lastHandledClipboardLinkKey.v1") ?? ""
+    private var lastCheckedPasteboardChangeCount: Int = -1
+    private var lastHandledClipboardLinkKey: String = UserDefaults.standard.string(forKey: "c001apk.lastHandledClipboardLinkKey.v1") ?? ""
 
     private static let readNotificationsDefaultsPrefix = "c001apk.readNotifications.v2"
     private static let unreadNotificationsDefaultsPrefix = "c001apk.unreadNotifications.v2"

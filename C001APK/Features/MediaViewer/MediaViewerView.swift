@@ -14,7 +14,7 @@ private struct MediaContrastState: Equatable, Sendable {
 public struct MediaViewerView: View {
     public let presentation: MediaViewerPresentation
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.zoomNamespace) private var zoomNamespace
 
@@ -23,6 +23,7 @@ public struct MediaViewerView: View {
     @State private var showControls = true
     @State private var loopLivePhoto = false
     @State private var replayLiveToken = 0
+    @State private var previousReplayTrigger = 0
     @State private var contrastByIndex: [Int: MediaContrastState] = [:]
     @State private var hdrByIndex: [Int: Bool] = [:]
     @State private var liveByIndex: [Int: Bool] = [:]
@@ -94,12 +95,12 @@ public struct MediaViewerView: View {
                             .id(index)
                         }
                     }
-                    .scrollTargetLayout()
+                    .compatScrollTargetLayout()
                 }
-                .scrollTargetBehavior(.paging)
+                .compatScrollTargetBehavior(.paging)
                 .scrollPosition(id: $scrolledIndex)
                 .ignoresSafeArea(.all)
-                .onChange(of: scrolledIndex) { _, newValue in
+                .onChange(of: scrolledIndex) { newValue in
                     if let newValue, (0..<presentation.items.count).contains(newValue), newValue != currentIndex {
                         currentIndex = newValue
                     }
@@ -125,7 +126,7 @@ public struct MediaViewerView: View {
                     .allowsHitTesting(false)
                 }
             }
-            .animation(.snappy(duration: 0.22), value: appState.toastMessage)
+            .animation(.spring(response: 0.22, dampingFraction: 0.85), value: appState.toastMessage)
             .frame(width: containerSize.width, height: containerSize.height)
             .ignoresSafeArea(.all)
         }
@@ -146,7 +147,7 @@ public struct MediaViewerView: View {
         let effectiveBottom = max(resolvedBottomSafeInset(from: safeInsets), 20)
 
         return VStack {
-            GlassEffectContainer(spacing: 4) {
+            CompatGlassContainer(spacing: 4) {
                 HStack {
                     Button {
                         dismiss()
@@ -154,7 +155,7 @@ public struct MediaViewerView: View {
                         Image(systemName: "xmark")
                             .font(.body.weight(.semibold))
                             .frame(width: 38, height: 38)
-                            .glassEffect(.regular.interactive(), in: .circle)
+                            .compatGlassCircle(interactive: true)
                     }
                     .foregroundStyle(topTint)
 
@@ -165,7 +166,7 @@ public struct MediaViewerView: View {
                         .monospacedDigit()
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .glassEffect(.regular, in: .capsule)
+                        .compatGlassCapsule()
                         .foregroundStyle(topTint)
 
                     Spacer()
@@ -188,7 +189,7 @@ public struct MediaViewerView: View {
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 8)
-                                    .glassEffect(.regular.interactive(), in: .capsule)
+                                    .compatGlassCapsule(interactive: true)
                                 }
                                 .foregroundStyle(isHDREnabled ? Color.yellow : topTint)
                             }
@@ -207,7 +208,7 @@ public struct MediaViewerView: View {
                                         .font(.caption.weight(.semibold))
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 8)
-                                        .glassEffect(.regular.interactive(), in: .capsule)
+                                        .compatGlassCapsule(interactive: true)
                                 }
                                 .foregroundStyle((loopLivePhoto || isLivePlaying) ? Color.accentColor : topTint)
                             }
@@ -222,7 +223,7 @@ public struct MediaViewerView: View {
 
             Spacer()
 
-            GlassEffectContainer(spacing: 12) {
+            CompatGlassContainer(spacing: 12) {
                 HStack(spacing: 12) {
                     let isLive = currentItem.isLivePhoto || (liveByIndex[currentIndex] ?? false)
                     let pillMinWidth: CGFloat = isLive ? 132 : 116
@@ -239,7 +240,7 @@ public struct MediaViewerView: View {
                         .padding(.horizontal, 16)
                         .frame(minWidth: pillMinWidth, minHeight: 40, maxHeight: 40)
                         .contentShape(Capsule())
-                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .compatGlassCapsule(interactive: true)
                     }
                     .buttonStyle(.plain)
                     .contentShape(Capsule())
@@ -259,7 +260,7 @@ public struct MediaViewerView: View {
                             .padding(.horizontal, 16)
                             .frame(minWidth: pillMinWidth, minHeight: 40, maxHeight: 40)
                             .contentShape(Capsule())
-                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .compatGlassCapsule(interactive: true)
                         }
                         .buttonStyle(.plain)
                         .contentShape(Capsule())
@@ -278,7 +279,7 @@ public struct MediaViewerView: View {
                             .font(.body.weight(.medium))
                             .frame(width: 40, height: 40)
                             .contentShape(Circle())
-                            .glassEffect(.regular.interactive(), in: .circle)
+                            .compatGlassCircle(interactive: true)
                     }
                     .buttonStyle(.plain)
                     .contentShape(Circle())
@@ -496,7 +497,7 @@ private struct MediaPageItemView: View {
     let onLivePlayingChanged: (Bool) -> Void
     let onResolvedURL: (String) -> Void
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var loadedResult: LoadedImageResult?
     @State private var liveVideoURL: URL?
     @State private var showLiveVideo = false
@@ -606,7 +607,7 @@ private struct MediaPageItemView: View {
             }
         }
         .ignoresSafeArea(.all)
-        .onChange(of: activeIndex) { _, newActive in
+        .onChange(of: activeIndex) { newActive in
             if newActive != pageIndex {
                 delayedPlayTask?.cancel()
                 showLiveVideo = false
@@ -617,18 +618,20 @@ private struct MediaPageItemView: View {
                 scheduleLivePlayback(delaySeconds: isLoopingLivePhoto ? 0 : (hasHDR ? 1.0 : 0.35))
             }
         }
-        .onChange(of: liveVideoURL) { _, newURL in
+        .onChange(of: liveVideoURL) { newURL in
             if newURL != nil, isCurrentPage, (autoPlayLivePhoto || isLoopingLivePhoto), !showLiveVideo {
                 let hasHDR = !disableHDR && ((loadedResult?.hasHDRGainMap ?? false) || item.isHdr)
                 scheduleLivePlayback(delaySeconds: isLoopingLivePhoto ? 0 : (hasHDR ? 1.0 : 0.35))
             }
         }
-        .onChange(of: replayTrigger) { oldVal, newVal in
+        .onChange(of: replayTrigger) { newVal in
+            let oldVal = previousReplayTrigger
+            previousReplayTrigger = newVal
             if newVal > oldVal, isCurrentPage, liveVideoURL != nil {
                 scheduleLivePlayback(delaySeconds: 0)
             }
         }
-        .onChange(of: isLoopingLivePhoto) { _, looping in
+        .onChange(of: isLoopingLivePhoto) { looping in
             if looping, isCurrentPage, liveVideoURL != nil, !showLiveVideo {
                 scheduleLivePlayback(delaySeconds: 0)
             }

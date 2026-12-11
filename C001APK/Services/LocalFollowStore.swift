@@ -1,5 +1,5 @@
 import Foundation
-import Observation
+import Combine
 
 public struct LocalFollowUser: Codable, Identifiable, Hashable, Sendable {
     public let uid: String
@@ -16,17 +16,16 @@ public struct LocalFollowUser: Codable, Identifiable, Hashable, Sendable {
 }
 
 @MainActor
-@Observable
-public final class LocalFollowStore {
+public final class LocalFollowStore : ObservableObject {
     private let defaults = UserDefaults.standard
     private static let usersKey = "c001apk.localFollowUsers"
     private static let secretEnabledKey = "c001apk.secretFollowEnabled"
 
-    public var secretFollowEnabled: Bool {
+    @Published public var secretFollowEnabled: Bool {
         didSet { defaults.set(secretFollowEnabled, forKey: Self.secretEnabledKey) }
     }
 
-    public private(set) var users: [LocalFollowUser] = []
+    @Published public private(set) var users: [LocalFollowUser] = []
 
     public init() {
         self.secretFollowEnabled = defaults.bool(forKey: Self.secretEnabledKey)

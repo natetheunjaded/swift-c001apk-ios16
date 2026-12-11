@@ -1,26 +1,25 @@
 import CoolapkKit
 import Foundation
-import Observation
+import Combine
 import SwiftUI
 
 @MainActor
-@Observable
-public final class HomeFeedViewModel {
-    public private(set) var rowsByTab: [HomeTabType: [HomeFeedRow]] = [:]
-    public private(set) var subCategoriesByTab: [HomeTabType: [HomeSection]] = [:]
-    public private(set) var selectedSubCategoryByTab: [HomeTabType: HomeSection] = [:]
-    public private(set) var loadingTabs: Set<HomeTabType> = []
-    public private(set) var loadedTabs: Set<HomeTabType> = []
-    public private(set) var loadingMoreTabs: Set<HomeTabType> = []
-    public private(set) var hasMoreByTab: [HomeTabType: Bool] = [:]
-    public private(set) var errorByTab: [HomeTabType: String] = [:]
+public final class HomeFeedViewModel : ObservableObject {
+    @Published public private(set) var rowsByTab: [HomeTabType: [HomeFeedRow]] = [:]
+    @Published public private(set) var subCategoriesByTab: [HomeTabType: [HomeSection]] = [:]
+    @Published public private(set) var selectedSubCategoryByTab: [HomeTabType: HomeSection] = [:]
+    @Published public private(set) var loadingTabs: Set<HomeTabType> = []
+    @Published public private(set) var loadedTabs: Set<HomeTabType> = []
+    @Published public private(set) var loadingMoreTabs: Set<HomeTabType> = []
+    @Published public private(set) var hasMoreByTab: [HomeTabType: Bool] = [:]
+    @Published public private(set) var errorByTab: [HomeTabType: String] = [:]
 
-    public private(set) var serverRowsByID: [String: [HomeFeedRow]] = [:]
-    public private(set) var loadingServerTabIDs: Set<String> = []
-    public private(set) var loadedServerTabIDs: Set<String> = []
-    public private(set) var loadingMoreServerTabIDs: Set<String> = []
-    public private(set) var hasMoreByServerTabID: [String: Bool] = [:]
-    public private(set) var errorByServerTabID: [String: String] = [:]
+    @Published public private(set) var serverRowsByID: [String: [HomeFeedRow]] = [:]
+    @Published public private(set) var loadingServerTabIDs: Set<String> = []
+    @Published public private(set) var loadedServerTabIDs: Set<String> = []
+    @Published public private(set) var loadingMoreServerTabIDs: Set<String> = []
+    @Published public private(set) var hasMoreByServerTabID: [String: Bool] = [:]
+    @Published public private(set) var errorByServerTabID: [String: String] = [:]
     private var pageByServerTabID: [String: Int] = [:]
 
     private var pageByTab: [HomeTabType: Int] = [:]

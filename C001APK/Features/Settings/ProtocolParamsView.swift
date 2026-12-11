@@ -2,7 +2,7 @@ import CoolapkKit
 import SwiftUI
 
 public struct ProtocolParamsView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var draft = ProtocolParameters()
     @State private var hasLoadedInitialDraft = false
 
@@ -107,11 +107,11 @@ public struct ProtocolParamsView: View {
         }
         .navigationTitle("协议参数")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: draft.appVersion) { _, _ in syncDerivedUserAgent() }
-        .onChange(of: draft.appCode) { _, _ in syncDerivedUserAgent() }
-        .onChange(of: draft.sdkInt) { _, _ in syncDerivedUserAgent() }
-        .onChange(of: draft.deviceBrand) { _, _ in syncDerivedUserAgent() }
-        .onChange(of: draft.deviceModel) { _, _ in syncDerivedUserAgent() }
+        .onChange(of: draft.appVersion) { _ in syncDerivedUserAgent() }
+        .onChange(of: draft.appCode) { _ in syncDerivedUserAgent() }
+        .onChange(of: draft.sdkInt) { _ in syncDerivedUserAgent() }
+        .onChange(of: draft.deviceBrand) { _ in syncDerivedUserAgent() }
+        .onChange(of: draft.deviceModel) { _ in syncDerivedUserAgent() }
         .onAppear {
             draft = appState.settings.protocolParameters
             Task { @MainActor in

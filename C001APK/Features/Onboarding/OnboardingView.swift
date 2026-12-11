@@ -4,7 +4,7 @@ import os
 import SwiftUI
 
 public struct OnboardingView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -17,7 +17,7 @@ public struct OnboardingView: View {
     public init() {}
 
     public var body: some View {
-        @Bindable var settings = appState.settings
+        @ObservedObject var settings = appState.settings
 
         NavigationStack {
             Form {

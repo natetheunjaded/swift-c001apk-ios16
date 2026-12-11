@@ -8,7 +8,7 @@ public struct CaptchaWebViewSheet: View {
     public let challenge: CaptchaChallenge
     public let onComplete: (String?) -> Void
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var reloadTrigger = 0
     @State private var showHelp = false

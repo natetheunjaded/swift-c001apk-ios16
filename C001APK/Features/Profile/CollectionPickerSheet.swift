@@ -4,7 +4,7 @@ import SwiftUI
 public struct CollectionPickerSheet: View {
     public let feed: FeedItem
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var cloudCollections: [CollectionItem] = []
     @State private var isLoadingCloud = false

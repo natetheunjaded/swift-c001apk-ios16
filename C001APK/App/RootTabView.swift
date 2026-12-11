@@ -2,7 +2,7 @@ import CoolapkKit
 import SwiftUI
 
 public struct RootTabView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Namespace private var appZoomNamespace
     @State private var startupRelease: AppReleaseInfo?
     @State private var showStartupUpdateAlert = false
@@ -11,27 +11,23 @@ public struct RootTabView: View {
     public init() {}
 
     public var body: some View {
-        @Bindable var state = appState
+        @ObservedObject var state = appState
         let visibleTabs = appState.settings.rootTabConfig.visibleTabs
 
         ZStack {
             TabView(selection: tabSelectionBinding) {
                 ForEach(visibleTabs, id: \.rawValue) { tab in
-                    Tab(
-                        tab.title,
-                        systemImage: tab.systemImage,
-                        value: tab
-                    ) {
-                        tabNavigationStack(for: tab, state: $state)
-                    }
+                    tabNavigationStack(for: tab, state: appState)
+                        .tabItem {
+                            Label(tab.title, systemImage: tab.systemImage)
+                        }
+                        .tag(tab)
                 }
             }
-            .tabViewStyle(.sidebarAdaptable)
-            .tabBarMinimizeBehavior(appState.settings.autoMinimizeTabBarOnScroll ? .onScrollDown : .never)
             .ignoresSafeArea(state.composeMode != nil ? .keyboard : [], edges: .bottom)
             .environment(\.zoomNamespace, appZoomNamespace)
             .environment(\.oledPureBlack, appState.settings.useOledPureBlackDarkMode)
-            .onChange(of: appState.settings.rootTabConfig) { _, newConfig in
+            .onChange(of: appState.settings.rootTabConfig) { newConfig in
                 let newTabs = newConfig.visibleTabs
                 if !newTabs.contains(appState.selectedTab) {
                     appState.selectedTab = newTabs.first ?? .home
@@ -73,12 +69,12 @@ public struct RootTabView: View {
                     .font(.subheadline.weight(.medium))
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .glassEffect(.regular, in: .capsule)
+                    .compatGlassCapsule()
                     .padding(.bottom, 64)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.snappy(duration: 0.22), value: appState.toastMessage)
+        .animation(.spring(response: 0.22, dampingFraction: 0.85), value: appState.toastMessage)
         .alert("发现新版本 \(startupRelease?.tagName ?? "")", isPresented: $showStartupUpdateAlert) {
             if let directURL = startupRelease?.downloadURL ?? startupRelease?.htmlURL {
                 Button("直接下载") {
@@ -111,7 +107,7 @@ public struct RootTabView: View {
     }
 
     @ViewBuilder
-    private func tabNavigationStack(for tab: RootTab, state: Bindable<AppState>) -> some View {
+    private func tabNavigationStack(for tab: RootTab, state: AppState) -> some View {
         Group {
             switch tab {
             case .home:
@@ -374,7 +370,7 @@ private extension AppRoute {
 }
 
 private struct TabBarHiddenRouteModifier: ViewModifier {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var routeSeed = UUID().uuidString
     @State private var observedTab: RootTab?
 

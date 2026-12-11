@@ -1,35 +1,34 @@
 import CoolapkKit
 import Foundation
-import Observation
+import Combine
 import SwiftUI
 
 @MainActor
-@Observable
-public final class FeedDetailViewModel {
+public final class FeedDetailViewModel : ObservableObject {
     public let feedID: String
-    public var feed: FeedItem?
-    public var replies: [ReplyItem] = []
-    public var answers: [HomeFeedRow] = []
-    public var sortMode: ReplySortMode = .lastUpdateDesc
-    public var answerSortMode: AnswerSortMode = .defaultSort
-    public var authorOnly = false
-    public var isCoinRepliesExpanded = false
-    public var temporarilyRevealedFilter = false
-    public private(set) var repliesDeferred = false
+    @Published public var feed: FeedItem?
+    @Published public var replies: [ReplyItem] = []
+    @Published public var answers: [HomeFeedRow] = []
+    @Published public var sortMode: ReplySortMode = .lastUpdateDesc
+    @Published public var answerSortMode: AnswerSortMode = .defaultSort
+    @Published public var authorOnly = false
+    @Published public var isCoinRepliesExpanded = false
+    @Published public var temporarilyRevealedFilter = false
+    @Published public private(set) var repliesDeferred = false
 
-    public private(set) var isLoadingFeed = false
-    public private(set) var isRefreshingDetail = false
-    public private(set) var isResolvingInitialDetail = false
-    public private(set) var isLoadingReplies = false
-    public private(set) var isLoadingMoreReplies = false
-    public private(set) var isLoadingAnswers = false
-    public private(set) var isLoadingMoreAnswers = false
-    public private(set) var isTogglingAuthorFollow = false
-    public private(set) var hasMoreReplies = true
-    public private(set) var hasMoreAnswers = true
-    public private(set) var errorMessage: String?
-    public private(set) var isDeletedOrUnavailable = false
-    public private(set) var didCheckScrollDetail = false
+    @Published public private(set) var isLoadingFeed = false
+    @Published public private(set) var isRefreshingDetail = false
+    @Published public private(set) var isResolvingInitialDetail = false
+    @Published public private(set) var isLoadingReplies = false
+    @Published public private(set) var isLoadingMoreReplies = false
+    @Published public private(set) var isLoadingAnswers = false
+    @Published public private(set) var isLoadingMoreAnswers = false
+    @Published public private(set) var isTogglingAuthorFollow = false
+    @Published public private(set) var hasMoreReplies = true
+    @Published public private(set) var hasMoreAnswers = true
+    @Published public private(set) var errorMessage: String?
+    @Published public private(set) var isDeletedOrUnavailable = false
+    @Published public private(set) var didCheckScrollDetail = false
 
     private var currentReplyPage = 1
     private var currentAnswerPage = 1

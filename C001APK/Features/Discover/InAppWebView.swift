@@ -8,7 +8,7 @@ import UIKit
 
 public struct InAppWebView: View {
     public let url: URL
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
 
     @State private var currentURL: URL
@@ -240,8 +240,8 @@ public struct InAppWebView: View {
                 .accessibilityLabel("页面设置")
             }
         }
-        .animation(.snappy(duration: 0.2), value: canGoBack)
-        .animation(.snappy(duration: 0.2), value: canGoForward)
+        .animation(.spring(response: 0.2, dampingFraction: 0.85), value: canGoBack)
+        .animation(.spring(response: 0.2, dampingFraction: 0.85), value: canGoForward)
         .alert("连接安全性", isPresented: $showSecurityAlert) {
             Button("好", role: .cancel) {}
         } message: {
@@ -255,7 +255,7 @@ public struct InAppWebView: View {
         #if canImport(Translation)
         .translationPresentation(isPresented: $showTranslationSheet, text: translationSourceText)
         #endif
-        .onChange(of: autoThemeColorEnabled) { _, enabled in
+        .onChange(of: autoThemeColorEnabled) { enabled in
             if !enabled {
                 withAnimation(.easeInOut(duration: 0.18)) {
                     sampledNavColor = nil

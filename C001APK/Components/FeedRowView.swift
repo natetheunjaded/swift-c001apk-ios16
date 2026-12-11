@@ -12,7 +12,7 @@ public struct FeedRowView: View {
     public var onSelectFeed: (() -> Void)?
     public var onLikeChanged: ((Bool, Int) -> Void)?
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
     @State private var isLiked: Bool
@@ -55,7 +55,7 @@ public struct FeedRowView: View {
         .onGeometryChange(for: Bool.self) { geo in
             let frame = geo.frame(in: .global)
             return frame.maxY > -200 && frame.minY < 1300
-        } action: { _, nearScreen in
+        } action: { nearScreen in
             if nearScreen {
                 if !isOnScreen {
                     isOnScreen = true
@@ -109,15 +109,15 @@ public struct FeedRowView: View {
         .onTapGesture {
             openFeedDetail()
         }
-        .onChange(of: feed.isLiked) { _, newValue in
+        .onChange(of: feed.isLiked) { newValue in
             isLiked = newValue
         }
-        .onChange(of: feed.likeNum) { _, newValue in
+        .onChange(of: feed.likeNum) { newValue in
             likeCount = newValue
         }
         .onGeometryChange(for: CGFloat.self) { geo in
             geo.size.height
-        } action: { _, newHeight in
+        } action: { newHeight in
             if newHeight > 40, abs(newHeight - measuredHeight) > 2 {
                 measuredHeight = newHeight
             }
@@ -426,7 +426,7 @@ public struct FeedRowView: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: isLiked ? "hand.thumbsup.fill" : "hand.thumbsup")
-                        .contentTransition(.symbolEffect(.replace))
+                        .contentTransition(.opacity)
                     Text(likeCount > 0 ? Formatting.count(likeCount) : "赞")
                         .monospacedDigit()
                         .contentTransition(.numericText())
@@ -494,7 +494,7 @@ public struct FeedRowView: View {
         let targetLiked = !isLiked
         let prevLiked = isLiked
         let prevCount = likeCount
-        withAnimation(.snappy(duration: 0.24)) {
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
             isLiked = targetLiked
             likeCount = max(0, likeCount + (targetLiked ? 1 : -1))
         }
@@ -503,7 +503,7 @@ public struct FeedRowView: View {
             try await API.likeFeed(id: feed.id, liked: targetLiked)
             onLikeChanged?(isLiked, likeCount)
         } catch {
-            withAnimation(.snappy(duration: 0.24)) {
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                 isLiked = prevLiked
                 likeCount = prevCount
             }
@@ -530,7 +530,7 @@ struct OptionalDestructiveContextMenu: ViewModifier {
 public struct SecondHandOrExtraCard: View {
     public let feed: FeedItem
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -688,7 +688,7 @@ public struct FeedRelationEntitiesView: View {
     public let entities: [FeedRelationEntity]
     public var style: Style = .card
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.oledPureBlack) private var oledPureBlack
@@ -873,7 +873,7 @@ public struct FeedRatingCardView: View {
     public let info: FeedRatingInfo
     public var style: Style = .card
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -1026,7 +1026,7 @@ public struct FeedRatingCardView: View {
 public struct FeedVideoCardView: View {
     public let video: FeedVideoInfo
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
 
@@ -1074,7 +1074,7 @@ public struct FeedVideoCardView: View {
                         .foregroundStyle(.primary)
                         .offset(x: 2)
                         .frame(width: 52, height: 52)
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .compatGlassCircle(interactive: true)
                 }
 
                 if !video.formattedDuration.isEmpty {
@@ -1084,7 +1084,7 @@ public struct FeedVideoCardView: View {
                         .foregroundStyle(.primary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .glassEffect(.regular, in: .capsule)
+                        .compatGlassCapsule()
                         .padding(10)
                 }
             }
@@ -1111,7 +1111,7 @@ public struct NativeLinkContextMenuContainer<Content: View>: UIViewRepresentable
     public let onTap: () -> Void
     @ViewBuilder public let content: Content
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
 
     public init(
         urlString: String,

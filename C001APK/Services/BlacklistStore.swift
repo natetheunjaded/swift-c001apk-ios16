@@ -1,18 +1,17 @@
 import Foundation
-import Observation
+import Combine
 
 @MainActor
-@Observable
-public final class BlacklistStore {
+public final class BlacklistStore : ObservableObject {
     private let defaults = UserDefaults.standard
     private static let userKey = "c001apk.blacklist.users"
     private static let topicKey = "c001apk.blacklist.topics"
 
-    public private(set) var blockedUsers: [String] = []
-    public private(set) var blockedTopics: [String] = []
+    @Published public private(set) var blockedUsers: [String] = []
+    @Published public private(set) var blockedTopics: [String] = []
 
-    public var blockedUserSet: Set<String> { Set(blockedUsers) }
-    public var blockedTopicSet: Set<String> { Set(blockedTopics) }
+    @Published public var blockedUserSet: Set<String> { Set(blockedUsers) }
+    @Published public var blockedTopicSet: Set<String> { Set(blockedTopics) }
 
     public init() {
         blockedUsers = defaults.stringArray(forKey: Self.userKey) ?? []

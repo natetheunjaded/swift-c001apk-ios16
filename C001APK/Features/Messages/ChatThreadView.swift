@@ -4,20 +4,19 @@ import SwiftUI
 import UIKit
 
 @MainActor
-@Observable
-public final class ChatThreadViewModel {
+public final class ChatThreadViewModel : ObservableObject {
     public let ukey: String
     public let peerUID: String
 
-    public private(set) var messages: [ChatMessage] = []
-    public private(set) var resolvedImages: [String: URL] = [:]
-    public private(set) var failedImageIDs: Set<String> = []
-    public private(set) var failedRemoteDownloadIDs: Set<String> = []
-    public private(set) var imageErrorReasons: [String: String] = [:]
-    public private(set) var localPreviewImages: [String: Data] = [:]
-    public private(set) var isLoading = false
-    public private(set) var isLoadingMore = false
-    public private(set) var hasMore = false
+    @Published public private(set) var messages: [ChatMessage] = []
+    @Published public private(set) var resolvedImages: [String: URL] = [:]
+    @Published public private(set) var failedImageIDs: Set<String> = []
+    @Published public private(set) var failedRemoteDownloadIDs: Set<String> = []
+    @Published public private(set) var imageErrorReasons: [String: String] = [:]
+    @Published public private(set) var localPreviewImages: [String: Data] = [:]
+    @Published public private(set) var isLoading = false
+    @Published public private(set) var isLoadingMore = false
+    @Published public private(set) var hasMore = false
 
     private var currentPage = 1
     private var resolvingIDs: Set<String> = []
@@ -389,7 +388,7 @@ public final class ChatThreadViewModel {
             message: trimmed,
             deliveryState: .sending
         )
-        withAnimation(.snappy(duration: 0.22)) {
+        withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
             messages.append(local)
         }
 
@@ -418,7 +417,7 @@ public final class ChatThreadViewModel {
             deliveryState: .sending
         )
         localPreviewImages[localID] = data
-        withAnimation(.snappy(duration: 0.22)) {
+        withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
             messages.append(local)
         }
 
@@ -444,7 +443,7 @@ public final class ChatThreadViewModel {
     public func deleteMessage(_ message: ChatMessage, appState: AppState) async {
         if message.id.hasPrefix("local-") {
             localPreviewImages.removeValue(forKey: message.id)
-            withAnimation(.snappy(duration: 0.2)) {
+            withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                 messages.removeAll { $0.id == message.id }
             }
             return
@@ -458,7 +457,7 @@ public final class ChatThreadViewModel {
             failedImageIDs.remove(message.id)
             failedRemoteDownloadIDs.remove(message.id)
             protectedFallbackIDs.remove(message.id)
-            withAnimation(.snappy(duration: 0.2)) {
+            withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                 messages.removeAll { $0.id == message.id }
             }
             appState.showToast("已删除消息")
@@ -499,7 +498,7 @@ public struct ChatThreadView: View {
     public let peerName: String
     public let peerAvatar: String
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @Environment(\.colorScheme) private var colorScheme
     @State private var chatSeed = UUID().uuidString
@@ -610,7 +609,7 @@ public struct ChatThreadView: View {
                     showEmojiPanel = false
                 }
             }
-            .onChange(of: items.last?.id) { _, lastID in
+            .onChange(of: items.last?.id) { lastID in
                 guard let lastID, !isLoadingOlderKeepAnchor else { return }
                 let isInitialArrival = (lastObservedTailID == nil)
                 guard lastID != lastObservedTailID else { return }
@@ -661,7 +660,7 @@ public struct ChatThreadView: View {
             appState.openRawLink(url.absoluteString)
             return .handled
         })
-        .onChange(of: selectedPhotoItem) { _, item in
+        .onChange(of: selectedPhotoItem) { item in
             guard let item else { return }
             Task {
                 if let data = try? await item.loadTransferable(type: Data.self),
@@ -1021,14 +1020,14 @@ public struct ChatThreadView: View {
     private var composerBar: some View {
         let canSend = !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
-        return GlassEffectContainer(spacing: 10) {
+        return CompatGlassContainer(spacing: 10) {
             HStack(alignment: .bottom, spacing: 10) {
                 PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
                     Image(systemName: "photo")
                         .font(.body.weight(.semibold))
                         .frame(width: 44, height: 44)
                         .contentShape(Circle())
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .compatGlassCircle(interactive: true)
                         .foregroundStyle(.primary)
                 }
 
@@ -1039,7 +1038,7 @@ public struct ChatThreadView: View {
                         .font(.body.weight(.semibold))
                         .frame(width: 44, height: 44)
                         .contentShape(Circle())
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .compatGlassCircle(interactive: true)
                         .foregroundStyle(showEmojiPanel ? Color.accentColor : Color.primary)
                 }
                 .buttonStyle(.plain)
@@ -1058,7 +1057,7 @@ public struct ChatThreadView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .frame(minHeight: 44)
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .compatGlassShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
 
                 Button {
                     let text = draftText
@@ -1072,7 +1071,7 @@ public struct ChatThreadView: View {
                             canSend ? Color(red: 0.0, green: 0.478, blue: 1.0) : Color.clear,
                             in: Circle()
                         )
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .compatGlassCircle(interactive: true)
                         .foregroundStyle(canSend ? Color.white : Color.secondary)
                 }
                 .buttonStyle(.plain)

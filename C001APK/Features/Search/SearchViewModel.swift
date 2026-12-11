@@ -1,6 +1,6 @@
 import CoolapkKit
 import Foundation
-import Observation
+import Combine
 import SwiftUI
 
 public enum SearchCategory: String, CaseIterable, Identifiable, Sendable {
@@ -97,23 +97,22 @@ public enum SearchSortOrder: String, CaseIterable, Identifiable, Sendable {
 }
 
 @MainActor
-@Observable
-public final class SearchViewModel {
-    public var category: SearchCategory = .all
-    public var feedFilter: SearchFeedFilter = .all
-    public var sortOrder: SearchSortOrder = .defaultOrder
-    public var hotWords: [String] = []
-    public var hotRankingRows: [HomeFeedRow] = []
-    public var isLoadingDiscovery = false
-    public var suggestions: [String] = []
-    public var submittedKeyword: String = ""
+public final class SearchViewModel : ObservableObject {
+    @Published public var category: SearchCategory = .all
+    @Published public var feedFilter: SearchFeedFilter = .all
+    @Published public var sortOrder: SearchSortOrder = .defaultOrder
+    @Published public var hotWords: [String] = []
+    @Published public var hotRankingRows: [HomeFeedRow] = []
+    @Published public var isLoadingDiscovery = false
+    @Published public var suggestions: [String] = []
+    @Published public var submittedKeyword: String = ""
 
-    public private(set) var rowsByCategory: [SearchCategory: [HomeFeedRow]] = [:]
-    public private(set) var dyhResults: [DyhItem] = []
-    public private(set) var searchingCategories: Set<SearchCategory> = []
-    public private(set) var loadingMoreCategories: Set<SearchCategory> = []
-    public private(set) var searchedQueryKeyByCategory: [SearchCategory: String] = [:]
-    public private(set) var hasMoreByCategory: [SearchCategory: Bool] = [:]
+    @Published public private(set) var rowsByCategory: [SearchCategory: [HomeFeedRow]] = [:]
+    @Published public private(set) var dyhResults: [DyhItem] = []
+    @Published public private(set) var searchingCategories: Set<SearchCategory> = []
+    @Published public private(set) var loadingMoreCategories: Set<SearchCategory> = []
+    @Published public private(set) var searchedQueryKeyByCategory: [SearchCategory: String] = [:]
+    @Published public private(set) var hasMoreByCategory: [SearchCategory: Bool] = [:]
 
     private var pageByCategory: [SearchCategory: Int] = [:]
     private var debounceTask: Task<Void, Never>?
@@ -276,13 +275,12 @@ public final class SearchViewModel {
 }
 
 @MainActor
-@Observable
-public final class ScopedSearchViewModel {
+public final class ScopedSearchViewModel : ObservableObject {
     public let context: ScopedSearchContext
-    public var query: String = ""
-    public var submittedKeyword: String = ""
-    public var feedFilter: SearchFeedFilter = .all
-    public var sortOrder: SearchSortOrder = .defaultOrder {
+    @Published public var query: String = ""
+    @Published public var submittedKeyword: String = ""
+    @Published public var feedFilter: SearchFeedFilter = .all
+    @Published public var sortOrder: SearchSortOrder = .defaultOrder {
         didSet {
             if oldValue != sortOrder {
                 rowsByFilter.removeAll()
@@ -292,12 +290,12 @@ public final class ScopedSearchViewModel {
             }
         }
     }
-    public var suggestions: [String] = []
-    public private(set) var rowsByFilter: [SearchFeedFilter: [HomeFeedRow]] = [:]
-    public private(set) var searchingFilters: Set<SearchFeedFilter> = []
-    public private(set) var loadingMoreFilters: Set<SearchFeedFilter> = []
-    public private(set) var hasMoreByFilter: [SearchFeedFilter: Bool] = [:]
-    public private(set) var searchedQueryKeyByFilter: [SearchFeedFilter: String] = [:]
+    @Published public var suggestions: [String] = []
+    @Published public private(set) var rowsByFilter: [SearchFeedFilter: [HomeFeedRow]] = [:]
+    @Published public private(set) var searchingFilters: Set<SearchFeedFilter> = []
+    @Published public private(set) var loadingMoreFilters: Set<SearchFeedFilter> = []
+    @Published public private(set) var hasMoreByFilter: [SearchFeedFilter: Bool] = [:]
+    @Published public private(set) var searchedQueryKeyByFilter: [SearchFeedFilter: String] = [:]
 
     private var pageByFilter: [SearchFeedFilter: Int] = [:]
     private var usesBoardKeywordFallback = false

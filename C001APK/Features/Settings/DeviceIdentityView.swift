@@ -3,14 +3,14 @@ import SwiftUI
 import UIKit
 
 public struct DeviceIdentityView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var pasteInput = ""
     @State private var isAcquiring = false
 
     public init() {}
 
     public var body: some View {
-        @Bindable var settings = appState.settings
+        @ObservedObject var settings = appState.settings
         let currentID = settings.protocolParameters.szlmID
 
         Form {

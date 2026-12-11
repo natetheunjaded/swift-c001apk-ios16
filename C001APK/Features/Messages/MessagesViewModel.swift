@@ -1,6 +1,6 @@
 import CoolapkKit
 import Foundation
-import Observation
+import Combine
 import SwiftUI
 
 public enum MessagesSegment: String, CaseIterable, Identifiable, Sendable {
@@ -26,16 +26,15 @@ public enum MessagesSegment: String, CaseIterable, Identifiable, Sendable {
 }
 
 @MainActor
-@Observable
-public final class MessagesViewModel {
-    public var segment: MessagesSegment = .all
-    public private(set) var threads: [MessageThread] = []
-    public private(set) var notificationsBySegment: [MessagesSegment: [NotificationItem]] = [:]
-    public private(set) var loadingSegments: Set<MessagesSegment> = []
-    public private(set) var loadedSegments: Set<MessagesSegment> = []
-    public private(set) var loadingMoreSegments: Set<MessagesSegment> = []
-    public private(set) var hasMoreBySegment: [MessagesSegment: Bool] = [:]
-    public private(set) var errorBySegment: [MessagesSegment: String] = [:]
+public final class MessagesViewModel : ObservableObject {
+    @Published public var segment: MessagesSegment = .all
+    @Published public private(set) var threads: [MessageThread] = []
+    @Published public private(set) var notificationsBySegment: [MessagesSegment: [NotificationItem]] = [:]
+    @Published public private(set) var loadingSegments: Set<MessagesSegment> = []
+    @Published public private(set) var loadedSegments: Set<MessagesSegment> = []
+    @Published public private(set) var loadingMoreSegments: Set<MessagesSegment> = []
+    @Published public private(set) var hasMoreBySegment: [MessagesSegment: Bool] = [:]
+    @Published public private(set) var errorBySegment: [MessagesSegment: String] = [:]
 
     private var pageBySegment: [MessagesSegment: Int] = [:]
     private var firstItemBySegment: [MessagesSegment: String] = [:]
@@ -217,7 +216,7 @@ public final class MessagesViewModel {
     public func deleteThread(_ thread: MessageThread, appState: AppState) async {
         do {
             try await API.deleteMessageThread(ukey: thread.ukey)
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                 threads.removeAll { $0.id == thread.id }
             }
             appState.showToast("已删除会话")

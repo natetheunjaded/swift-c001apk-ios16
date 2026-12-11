@@ -2,8 +2,8 @@ import CoolapkKit
 import SwiftUI
 
 public struct SearchView: View {
-    @Environment(AppState.self) private var appState
-    @State private var viewModel = SearchViewModel()
+    @EnvironmentObject private var appState: AppState
+    @StateObject private var viewModel = SearchViewModel()
     @State private var scrolledCategory: SearchCategory? = .all
     @State private var frozenSuggestionQuery = ""
     @State private var frozenSuggestions: [String] = []
@@ -16,7 +16,7 @@ public struct SearchView: View {
     }
 
     public var body: some View {
-        @Bindable var state = appState
+        @ObservedObject var state = appState
 
         let trimmedQuery = state.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let showLanding = trimmedQuery.isEmpty && viewModel.submittedKeyword.isEmpty
@@ -66,7 +66,7 @@ public struct SearchView: View {
                         ),
                         onSelect: { cat in
                             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                            withAnimation(.snappy(duration: 0.24)) {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                 viewModel.category = cat
                             }
                         }
@@ -113,7 +113,7 @@ public struct SearchView: View {
                 }
             }
         }
-        .onChange(of: appState.pendingSearchQuery) { _, pending in
+        .onChange(of: appState.pendingSearchQuery) { pending in
             if let pending, !pending.isEmpty {
                 appState.pendingSearchQuery = nil
                 appState.searchQuery = pending
@@ -122,7 +122,7 @@ public struct SearchView: View {
                 }
             }
         }
-        .onChange(of: appState.searchQuery) { _, newValue in
+        .onChange(of: appState.searchQuery) { newValue in
             let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 frozenSuggestionQuery = trimmed
@@ -132,18 +132,18 @@ public struct SearchView: View {
             }
             viewModel.updateSuggestions(for: newValue)
         }
-        .onChange(of: viewModel.suggestions) { _, newSuggestions in
+        .onChange(of: viewModel.suggestions) { newSuggestions in
             let trimmed = appState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 frozenSuggestions = newSuggestions
             }
         }
-        .onChange(of: viewModel.feedFilter) { _, _ in
+        .onChange(of: viewModel.feedFilter) { _ in
             if viewModel.category == .all && !viewModel.submittedKeyword.isEmpty {
                 Task { await viewModel.submitSearch(viewModel.submittedKeyword, category: .all, appState: appState, force: true) }
             }
         }
-        .onChange(of: viewModel.sortOrder) { _, _ in
+        .onChange(of: viewModel.sortOrder) { _ in
             if viewModel.category == .all && !viewModel.submittedKeyword.isEmpty {
                 Task { await viewModel.submitSearch(viewModel.submittedKeyword, category: .all, appState: appState, force: true) }
             }
@@ -155,7 +155,7 @@ public struct SearchView: View {
                 loadHotRanking: appState.settings.showSearchHotRanking
             )
         }
-        .onChange(of: appState.settings.showSearchHotWords) { _, enabled in
+        .onChange(of: appState.settings.showSearchHotWords) { enabled in
             guard appState.isSessionBootstrapped else { return }
             Task {
                 await viewModel.loadDiscoveryIfNeeded(
@@ -164,7 +164,7 @@ public struct SearchView: View {
                 )
             }
         }
-        .onChange(of: appState.settings.showSearchHotRanking) { _, enabled in
+        .onChange(of: appState.settings.showSearchHotRanking) { enabled in
             guard appState.isSessionBootstrapped else { return }
             Task {
                 await viewModel.loadDiscoveryIfNeeded(
@@ -189,12 +189,12 @@ public struct SearchView: View {
         List {
             Section("按类型搜索（可先指定范围）") {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    GlassEffectContainer(spacing: 8) {
+                    CompatGlassContainer(spacing: 8) {
                         HStack(spacing: 8) {
                             ForEach(SearchCategory.allCases) { cat in
                                 let selected = viewModel.category == cat
                                 Button {
-                                    withAnimation(.snappy(duration: 0.24)) {
+                                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                         viewModel.category = cat
                                     }
                                 } label: {
@@ -204,7 +204,7 @@ public struct SearchView: View {
                                         .padding(.horizontal, 16)
                                         .padding(.vertical, 8)
                                         .foregroundStyle(selected ? Color.accentColor : Color.primary)
-                                        .glassEffect(.regular.interactive(), in: .capsule)
+                                        .compatGlassCapsule(interactive: true)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -217,12 +217,12 @@ public struct SearchView: View {
 
                 if viewModel.category == .all {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        GlassEffectContainer(spacing: 8) {
+                        CompatGlassContainer(spacing: 8) {
                             HStack(spacing: 8) {
                                 ForEach(SearchFeedFilter.allCases) { filter in
                                     let selected = viewModel.feedFilter == filter
                                     Button {
-                                        withAnimation(.snappy(duration: 0.24)) {
+                                        withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                             viewModel.feedFilter = filter
                                         }
                                     } label: {
@@ -232,7 +232,7 @@ public struct SearchView: View {
                                             .padding(.horizontal, 16)
                                             .padding(.vertical, 8)
                                             .foregroundStyle(selected ? Color.accentColor : Color.primary)
-                                            .glassEffect(.regular.interactive(), in: .capsule)
+                                            .compatGlassCapsule(interactive: true)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -338,7 +338,6 @@ public struct SearchView: View {
                 loadHotRanking: appState.settings.showSearchHotRanking
             )
         }
-        .scrollEdgeEffectStyle(.soft, for: .top)
     }
 
     @ViewBuilder
@@ -461,14 +460,14 @@ public struct SearchView: View {
             LazyHStack(spacing: 0) {
                 ForEach(SearchCategory.allCases) { cat in
                     categoryResultPage(for: cat)
-                        .containerRelativeFrame(.horizontal)
+                        .compatContainerRelativeFrameHorizontal()
                         .frame(maxHeight: .infinity)
                         .id(cat)
                 }
             }
-            .scrollTargetLayout()
+            .compatScrollTargetLayout()
         }
-        .scrollTargetBehavior(.paging)
+        .compatScrollTargetBehavior(.paging)
         .scrollPosition(id: $scrolledCategory)
         .scrollClipDisabled()
         .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -477,14 +476,14 @@ public struct SearchView: View {
                 scrolledCategory = viewModel.category
             }
         }
-        .onChange(of: scrolledCategory) { _, newCat in
+        .onChange(of: scrolledCategory) { newCat in
             if let newCat, newCat != viewModel.category {
                 viewModel.category = newCat
             }
         }
-        .onChange(of: viewModel.category) { _, newCat in
+        .onChange(of: viewModel.category) { newCat in
             if scrolledCategory != newCat {
-                withAnimation(.snappy(duration: 0.24)) {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                     scrolledCategory = newCat
                 }
             }
@@ -506,7 +505,7 @@ public struct SearchView: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if isEmpty {
-            ContentUnavailableView.search(text: viewModel.submittedKeyword)
+            CompatContentUnavailableView.search(text: viewModel.submittedKeyword)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
@@ -539,7 +538,6 @@ public struct SearchView: View {
         .refreshable {
             await viewModel.submitSearch(viewModel.submittedKeyword, category: cat, appState: appState, force: true)
         }
-        .scrollEdgeEffectStyle(.soft, for: .top)
     }
     }
 }
@@ -547,7 +545,7 @@ public struct SearchView: View {
 public struct ScopedSearchToolbarButton: View {
     public let context: ScopedSearchContext
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
 
     public init(context: ScopedSearchContext) {
         self.context = context
@@ -566,7 +564,7 @@ public struct ScopedSearchToolbarButton: View {
 public struct ScopedSearchView: View {
     public let context: ScopedSearchContext
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var viewModel: ScopedSearchViewModel
     @State private var scrolledFilter: SearchFeedFilter? = .all
     @State private var frozenSuggestionQuery = ""
@@ -640,7 +638,7 @@ public struct ScopedSearchView: View {
                         ),
                         onSelect: { filter in
                             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                            withAnimation(.snappy(duration: 0.24)) {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                 viewModel.feedFilter = filter
                             }
                         }
@@ -670,7 +668,7 @@ public struct ScopedSearchView: View {
                 .accessibilityLabel("搜索筛选与排序")
             }
         }
-        .onChange(of: viewModel.query) { _, newValue in
+        .onChange(of: viewModel.query) { newValue in
             let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 frozenSuggestionQuery = trimmed
@@ -680,13 +678,13 @@ public struct ScopedSearchView: View {
             }
             viewModel.updateSuggestions(for: newValue)
         }
-        .onChange(of: viewModel.suggestions) { _, newSuggestions in
+        .onChange(of: viewModel.suggestions) { newSuggestions in
             let trimmed = viewModel.query.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 frozenSuggestions = newSuggestions
             }
         }
-        .onChange(of: viewModel.sortOrder) { _, _ in
+        .onChange(of: viewModel.sortOrder) { _ in
             if !viewModel.submittedKeyword.isEmpty {
                 Task { await viewModel.submitSearch(viewModel.submittedKeyword, filter: viewModel.feedFilter, appState: appState, force: true) }
             }
@@ -697,12 +695,12 @@ public struct ScopedSearchView: View {
         List {
             Section("内容类型（在\(context.kind.scopeLabel)内筛选）") {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    GlassEffectContainer(spacing: 8) {
+                    CompatGlassContainer(spacing: 8) {
                         HStack(spacing: 8) {
                             ForEach(availableFilters) { filter in
                                 let selected = viewModel.feedFilter == filter
                                 Button {
-                                    withAnimation(.snappy(duration: 0.24)) {
+                                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                         viewModel.feedFilter = filter
                                     }
                                 } label: {
@@ -712,7 +710,7 @@ public struct ScopedSearchView: View {
                                         .padding(.horizontal, 16)
                                         .padding(.vertical, 8)
                                         .foregroundStyle(selected ? Color.accentColor : Color.primary)
-                                        .glassEffect(.regular.interactive(), in: .capsule)
+                                        .compatGlassCapsule(interactive: true)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -726,12 +724,12 @@ public struct ScopedSearchView: View {
 
             Section("排序方式") {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    GlassEffectContainer(spacing: 8) {
+                    CompatGlassContainer(spacing: 8) {
                         HStack(spacing: 8) {
                             ForEach(SearchSortOrder.allCases) { sort in
                                 let selected = viewModel.sortOrder == sort
                                 Button {
-                                    withAnimation(.snappy(duration: 0.24)) {
+                                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                         viewModel.sortOrder = sort
                                     }
                                 } label: {
@@ -741,7 +739,7 @@ public struct ScopedSearchView: View {
                                         .padding(.horizontal, 16)
                                         .padding(.vertical, 8)
                                         .foregroundStyle(selected ? Color.accentColor : Color.primary)
-                                        .glassEffect(.regular.interactive(), in: .capsule)
+                                        .compatGlassCapsule(interactive: true)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -784,7 +782,6 @@ public struct ScopedSearchView: View {
         .listStyle(.insetGrouped)
         .scrollDismissesKeyboard(.immediately)
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .scrollEdgeEffectStyle(.soft, for: .top)
     }
 
     private func suggestionsView(query: String, suggestions: [String]) -> some View {
@@ -808,14 +805,14 @@ public struct ScopedSearchView: View {
             LazyHStack(spacing: 0) {
                 ForEach(availableFilters) { filter in
                     filterResultPage(for: filter)
-                        .containerRelativeFrame(.horizontal)
+                        .compatContainerRelativeFrameHorizontal()
                         .frame(maxHeight: .infinity)
                         .id(filter)
                 }
             }
-            .scrollTargetLayout()
+            .compatScrollTargetLayout()
         }
-        .scrollTargetBehavior(.paging)
+        .compatScrollTargetBehavior(.paging)
         .scrollPosition(id: $scrolledFilter)
         .scrollClipDisabled()
         .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -824,14 +821,14 @@ public struct ScopedSearchView: View {
                 scrolledFilter = viewModel.feedFilter
             }
         }
-        .onChange(of: scrolledFilter) { _, newFilter in
+        .onChange(of: scrolledFilter) { newFilter in
             if let newFilter, newFilter != viewModel.feedFilter {
                 viewModel.feedFilter = newFilter
             }
         }
-        .onChange(of: viewModel.feedFilter) { _, newFilter in
+        .onChange(of: viewModel.feedFilter) { newFilter in
             if scrolledFilter != newFilter {
-                withAnimation(.snappy(duration: 0.24)) {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                     scrolledFilter = newFilter
                 }
             }
@@ -852,7 +849,7 @@ public struct ScopedSearchView: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if rows.isEmpty {
-            ContentUnavailableView.search(text: viewModel.submittedKeyword)
+            CompatContentUnavailableView.search(text: viewModel.submittedKeyword)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
@@ -875,7 +872,6 @@ public struct ScopedSearchView: View {
             .refreshable {
                 await viewModel.submitSearch(viewModel.submittedKeyword, filter: filter, appState: appState, force: true)
             }
-            .scrollEdgeEffectStyle(.soft, for: .top)
         }
     }
 }
@@ -921,7 +917,7 @@ private struct SearchStageContainer<Landing: View, Suggestions: View, Results: V
         .onAppear {
             wasSearching = isSearching
         }
-        .onChange(of: isSearching) { _, newValue in
+        .onChange(of: isSearching) { newValue in
             wasSearching = newValue
         }
     }
@@ -965,6 +961,5 @@ private struct SearchSuggestionsListView: View {
         .listStyle(.insetGrouped)
         .scrollDismissesKeyboard(.immediately)
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .scrollEdgeEffectStyle(.soft, for: .top)
     }
 }

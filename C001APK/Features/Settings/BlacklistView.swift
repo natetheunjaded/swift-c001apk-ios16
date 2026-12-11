@@ -3,7 +3,7 @@ import SwiftUI
 public struct BlacklistView: View {
     public let isTopic: Bool
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var newEntry = ""
 
     public init(isTopic: Bool) { self.isTopic = isTopic }

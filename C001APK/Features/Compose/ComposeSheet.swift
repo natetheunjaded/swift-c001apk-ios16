@@ -17,7 +17,7 @@ public struct ComposeFloatingOverlayHost: View {
 
     private func dismissWithSlide() {
         resignComposeKeyboardImmediately()
-        withAnimation(.snappy(duration: 0.24, extraBounce: 0)) {
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.9)) {
             composeMode = nil
         }
     }
@@ -49,8 +49,7 @@ public struct ComposeFloatingOverlayHost: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .scrollEdgeEffectHidden(true)
-        .animation(.snappy(duration: 0.24, extraBounce: 0), value: composeMode?.id)
+        .animation(.spring(response: 0.24, dampingFraction: 0.9), value: composeMode?.id)
     }
 }
 
@@ -58,10 +57,10 @@ public struct ComposeSheet: View {
     public let mode: ComposeMode
     public var onDismiss: (() -> Void)?
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var envDismiss
     @Environment(\.colorScheme) private var colorScheme
-    @State private var viewModel = ComposeViewModel()
+    @StateObject private var viewModel = ComposeViewModel()
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showEmojiPanel = false
     @State private var showMentionUserPopover = false
@@ -120,9 +119,9 @@ public struct ComposeSheet: View {
             .onAppear {
                 isInputFocused = true
             }
-            .onChange(of: isInputFocused) { _, focused in
+            .onChange(of: isInputFocused) { focused in
                 if focused, showEmojiPanel || showMentionUserPopover || showMentionTopicPopover {
-                    withAnimation(.snappy(duration: 0.22, extraBounce: 0)) {
+                    withAnimation(.spring(response: 0.22, dampingFraction: 0.9)) {
                         showEmojiPanel = false
                         showMentionUserPopover = false
                         showMentionTopicPopover = false
@@ -143,7 +142,7 @@ public struct ComposeSheet: View {
                     keyboardOverlapHeight = 0
                 }
             }
-            .onChange(of: photoItems) { _, items in
+            .onChange(of: photoItems) { items in
                 handleSelectedPhotoItems(items)
             }
     }
@@ -160,7 +159,7 @@ public struct ComposeSheet: View {
             composeBody
         }
         .padding(14)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .compatGlassShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .padding(.horizontal, 12)
     }
 
@@ -212,7 +211,7 @@ public struct ComposeSheet: View {
             keyboardOverlapHeight = targetOverlap
         } else if hiding || curveRaw == 7 {
             let snappyDuration = hiding ? min(0.20, max(0.16, duration)) : min(0.24, max(0.18, duration))
-            withAnimation(.snappy(duration: snappyDuration, extraBounce: 0)) {
+            withAnimation(.spring(response: snappyDuration, dampingFraction: 0.9)) {
                 keyboardOverlapHeight = targetOverlap
             }
         } else {
@@ -231,7 +230,7 @@ public struct ComposeSheet: View {
                     .font(.subheadline.weight(.semibold))
                     .frame(width: 38, height: 38)
                     .contentShape(Circle())
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .compatGlassCircle(interactive: true)
                     .foregroundStyle(.primary)
             }
             .buttonStyle(.plain)
@@ -267,7 +266,7 @@ public struct ComposeSheet: View {
                     .frame(height: 38)
                     .contentShape(Capsule())
                     .background(Color.accentColor.opacity(0.18), in: Capsule())
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .compatGlassCapsule(interactive: true)
                     .foregroundStyle(Color.accentColor)
                 }
                 .buttonStyle(.plain)
@@ -316,7 +315,6 @@ public struct ComposeSheet: View {
                         }
                     }
                 }
-                .scrollEdgeEffectHidden(true)
             }
 
             if hasSubTabRow {
@@ -387,7 +385,7 @@ public struct ComposeSheet: View {
     }
 
     private var toolbarStrip: some View {
-        GlassEffectContainer(spacing: 10) {
+        CompatGlassContainer(spacing: 10) {
             HStack(spacing: 10) {
                 if allowsImages {
                     PhotosPicker(selection: $photoItems, maxSelectionCount: 9, matching: .images) {
@@ -395,7 +393,7 @@ public struct ComposeSheet: View {
                             .font(.body.weight(.semibold))
                             .frame(width: 42, height: 42)
                             .contentShape(Circle())
-                            .glassEffect(.regular.interactive(), in: .circle)
+                            .compatGlassCircle(interactive: true)
                             .foregroundStyle(.primary)
                     }
                     .contentShape(Circle())
@@ -410,7 +408,7 @@ public struct ComposeSheet: View {
                         .font(.body.weight(.semibold))
                         .frame(width: 42, height: 42)
                         .contentShape(Circle())
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .compatGlassCircle(interactive: true)
                         .foregroundStyle(showEmojiPanel ? Color.accentColor : Color.primary)
                 }
                 .buttonStyle(.plain)
@@ -432,7 +430,7 @@ public struct ComposeSheet: View {
                         .font(.body.weight(.semibold))
                         .frame(width: 42, height: 42)
                         .contentShape(Circle())
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .compatGlassCircle(interactive: true)
                         .foregroundStyle(showMentionUserPopover ? Color.accentColor : Color.primary)
                 }
                 .buttonStyle(.plain)
@@ -455,7 +453,7 @@ public struct ComposeSheet: View {
                         .font(.body.weight(.semibold))
                         .frame(width: 42, height: 42)
                         .contentShape(Circle())
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .compatGlassCircle(interactive: true)
                         .foregroundStyle(showMentionTopicPopover ? Color.accentColor : Color.primary)
                 }
                 .buttonStyle(.plain)
@@ -475,7 +473,7 @@ public struct ComposeSheet: View {
                     Menu {
                         ForEach(ComposeViewModel.ProductSubTabOption.allCases) { opt in
                             Button {
-                                withAnimation(.snappy(duration: 0.2)) {
+                                withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                                     viewModel.subTabOption = opt
                                 }
                             } label: {
@@ -497,14 +495,14 @@ public struct ComposeSheet: View {
                         .padding(.horizontal, 10)
                         .frame(height: 36)
                         .contentShape(Capsule())
-                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .compatGlassCapsule(interactive: true)
                         .foregroundStyle(viewModel.subTabOption == .none ? Color.secondary : Color.accentColor)
                     }
                     .buttonStyle(.plain)
                     .contentShape(Capsule())
 
                     Button {
-                        withAnimation(.snappy(duration: 0.18)) {
+                        withAnimation(.spring(response: 0.18, dampingFraction: 0.85)) {
                             viewModel.isSelfOnly.toggle()
                         }
                     } label: {
@@ -517,7 +515,7 @@ public struct ComposeSheet: View {
                         .padding(.horizontal, 10)
                         .frame(height: 36)
                         .contentShape(Capsule())
-                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .compatGlassCapsule(interactive: true)
                         .foregroundStyle(viewModel.isSelfOnly ? Color.orange : Color.secondary)
                     }
                     .buttonStyle(.plain)
@@ -663,7 +661,6 @@ private struct ComposeMentionPickerPopover: View {
                 .padding(.top, 2)
                 .padding(.bottom, 12)
             }
-            .scrollEdgeEffectHidden(true)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: 316, height: 276, alignment: .top)

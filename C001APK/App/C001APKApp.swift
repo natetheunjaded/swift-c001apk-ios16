@@ -5,13 +5,13 @@ import UIKit
 @main
 struct C001APKApp: App {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var appState = AppState()
+    @StateObject private var appState = AppState()
     @State private var backgroundEnteredAt: Date?
 
     var body: some Scene {
         WindowGroup {
             RootTabView()
-                .environment(appState)
+                .environmentObject(appState)
                 .tint(appState.settings.accentColor)
                 .preferredColorScheme(appState.settings.appearanceMode.colorScheme)
                 .task {
@@ -24,7 +24,7 @@ struct C001APKApp: App {
                 .onOpenURL { url in
                     appState.handleIncomingOpenURL(url)
                 }
-                .onChange(of: scenePhase) { _, newPhase in
+                .onChange(of: scenePhase) { newPhase in
                     switch newPhase {
                     case .background:
                         backgroundEnteredAt = Date()

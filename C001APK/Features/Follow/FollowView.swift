@@ -4,8 +4,8 @@ import SwiftUI
 public struct FollowView: View {
     public let showsBackButton: Bool
 
-    @Environment(AppState.self) private var appState
-    @State private var viewModel = FollowViewModel()
+    @EnvironmentObject private var appState: AppState
+    @StateObject private var viewModel = FollowViewModel()
     @State private var scrolledSegment: FollowSegment? = .all
 
     public init(showsBackButton: Bool = false) {
@@ -26,14 +26,14 @@ public struct FollowView: View {
                                 Color.clear
                             }
                         }
-                        .containerRelativeFrame(.horizontal)
+                        .compatContainerRelativeFrameHorizontal()
                         .frame(maxHeight: .infinity)
                         .id(seg)
                     }
                 }
-                .scrollTargetLayout()
+                .compatScrollTargetLayout()
             }
-            .scrollTargetBehavior(.paging)
+            .compatScrollTargetBehavior(.paging)
             .scrollPosition(id: $scrolledSegment)
             .scrollClipDisabled()
             .c001PageBackground()
@@ -51,12 +51,12 @@ public struct FollowView: View {
                             trailingIconCount: 1
                         ),
                         onSelect: { seg in
-                            withAnimation(.snappy(duration: 0.24)) {
+                            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                 viewModel.segment = seg
                             }
                         },
                         onReselect: { seg in
-                            withAnimation(.snappy) {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                                 proxy.scrollTo("follow-top-\(seg.rawValue)", anchor: .top)
                             }
                         }
@@ -71,14 +71,14 @@ public struct FollowView: View {
                     }
                 }
             }
-            .onChange(of: scrolledSegment) { _, newSeg in
+            .onChange(of: scrolledSegment) { newSeg in
                 if let newSeg, newSeg != viewModel.segment {
                     viewModel.segment = newSeg
                 }
             }
-            .onChange(of: viewModel.segment) { _, newSeg in
+            .onChange(of: viewModel.segment) { newSeg in
                 if scrolledSegment != newSeg {
-                    withAnimation(.snappy(duration: 0.24)) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                         scrolledSegment = newSeg
                     }
                 }
@@ -87,8 +87,8 @@ public struct FollowView: View {
                 guard appState.isSessionBootstrapped else { return }
                 await viewModel.loadInitial(segment: viewModel.segment, appState: appState)
             }
-            .onChange(of: appState.followDoubleTapTrigger) { _, _ in
-                withAnimation(.snappy) {
+            .onChange(of: appState.followDoubleTapTrigger) { _ in
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                     proxy.scrollTo("follow-top-\(viewModel.segment.rawValue)", anchor: .top)
                 }
                 Task {
@@ -102,7 +102,7 @@ public struct FollowView: View {
 }
 
 public struct FollowSegmentPageView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     let viewModel: FollowViewModel
     let seg: FollowSegment
     var isActivePage: Bool = true
@@ -128,7 +128,7 @@ public struct FollowSegmentPageView: View {
         let segError = viewModel.errorBySegment[seg]
 
         if !appState.accounts.isLoggedIn && seg.requiresCloudLogin {
-            ContentUnavailableView {
+            CompatContentUnavailableViewBuilder {
                 Label("需要登录酷安账号", systemImage: "person.crop.circle.badge.exclamationmark")
             } description: {
                 Text("登录后可查看已关注的\(seg.rawValue)；游客模式可切换到“全部”“关注用户”或“本机关注”浏览本地关注动态。")
@@ -137,7 +137,7 @@ public struct FollowSegmentPageView: View {
                     .buttonStyle(.borderedProminent)
             }
         } else if appState.accounts.isLoggedIn && !appState.settings.enableCloudFollowLoad && seg.requiresCloudLogin {
-            ContentUnavailableView {
+            CompatContentUnavailableViewBuilder {
                 Label("已关闭云端关注读取", systemImage: "eye.slash")
             } description: {
                 Text("当前已在防风控设置中关闭“加载云端关注列表与动态”，开启后即可加载已关注的\(seg.rawValue)。")
@@ -151,7 +151,7 @@ public struct FollowSegmentPageView: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let segError, segRows.isEmpty {
-            ContentUnavailableView {
+            CompatContentUnavailableViewBuilder {
                 Label("加载失败", systemImage: "wifi.exclamationmark")
             } description: {
                 Text(segError)
@@ -163,7 +163,7 @@ public struct FollowSegmentPageView: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if segRows.isEmpty {
-            ContentUnavailableView {
+            CompatContentUnavailableViewBuilder {
                 Label("暂无\(seg.rawValue)内容", systemImage: emptyIcon(for: seg))
             } description: {
                 Text(emptyDescription(for: seg))
@@ -198,15 +198,9 @@ public struct FollowSegmentPageView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .onScrollGeometryChange(for: CGFloat.self) { geo in
-                geo.contentOffset.y + geo.contentInsets.top
-            } action: { oldOffset, newOffset in
-                onScrollDelta?(oldOffset, newOffset)
-            }
             .refreshable {
                 await viewModel.loadInitial(segment: seg, appState: appState, force: true)
             }
-            .scrollEdgeEffectStyle(.soft, for: .top)
         }
     }
 

@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 public struct HistoryListView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var cloudRows: [HomeFeedRow] = []
     @State private var isLoadingCloud = false
     @State private var cloudPage = 1
@@ -34,7 +34,7 @@ public struct HistoryListView: View {
         let showEmpty = appState.historyAndFav.history.isEmpty && mergedCloudRows.isEmpty && !isLoadingCloud
         Group {
             if showEmpty {
-                ContentUnavailableView("暂无浏览历史", systemImage: "clock")
+                CompatContentUnavailableView("暂无浏览历史", systemImage: "clock")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -48,7 +48,7 @@ public struct HistoryListView: View {
 
                         if !appState.historyAndFav.history.isEmpty {
                             Button {
-                                withAnimation(.snappy(duration: 0.24)) {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                     isLocalHistoryCollapsed.toggle()
                                 }
                             } label: {
@@ -114,7 +114,7 @@ public struct HistoryListView: View {
 
                         if appState.settings.enableCloudHistoryLoad && appState.accounts.isLoggedIn {
                             Button {
-                                withAnimation(.snappy(duration: 0.24)) {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                     isCloudHistoryCollapsed.toggle()
                                 }
                             } label: {
@@ -188,7 +188,6 @@ public struct HistoryListView: View {
                 .refreshable {
                     await syncCloudHistory(force: true)
                 }
-                .scrollEdgeEffectStyle(.soft, for: .top)
             }
         }
         .c001PageBackground()
@@ -198,7 +197,7 @@ public struct HistoryListView: View {
             if !appState.historyAndFav.history.isEmpty {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button(isSelecting ? "完成" : "多选") {
-                        withAnimation(.snappy(duration: 0.2)) {
+                        withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                             isSelecting.toggle()
                             if !isSelecting { selectedLocalIDs.removeAll() }
                         }
@@ -346,7 +345,7 @@ private struct UnifiedFavoriteFeedItem: Identifiable {
 }
 
 public struct FavoritesListView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
     @State private var selectedFolderKey: String? = nil
@@ -577,7 +576,6 @@ public struct FavoritesListView: View {
         .refreshable {
             await syncCloudFavorites(force: true)
         }
-        .scrollEdgeEffectStyle(.soft, for: .top)
         .c001PageBackground()
         .navigationTitle("收藏")
         .navigationBarTitleDisplayMode(.inline)
@@ -593,7 +591,7 @@ public struct FavoritesListView: View {
 
                 if !unifiedVisibleFavorites.isEmpty && !isManagingFolders {
                     Button(isSelectingItems ? "完成" : "多选") {
-                        withAnimation(.snappy(duration: 0.2)) {
+                        withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                             isSelectingItems.toggle()
                             if !isSelectingItems { selectedItemIDs.removeAll() }
                         }
@@ -609,7 +607,7 @@ public struct FavoritesListView: View {
                     }
 
                     Button {
-                        withAnimation(.snappy(duration: 0.2)) {
+                        withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                             isSelectingItems = false
                             selectedItemIDs.removeAll()
                             isManagingFolders.toggle()
@@ -712,7 +710,7 @@ public struct FavoritesListView: View {
                 ProgressView()
                     .controlSize(.small)
             }
-            GlassEffectContainer(spacing: 8) {
+            CompatGlassContainer(spacing: 8) {
                 HStack(spacing: 8) {
                     Button {
                         newFolderLocation = (appState.accounts.isLoggedIn && appState.settings.defaultFavoriteTarget == .cloud) ? .cloud : .local
@@ -723,14 +721,14 @@ public struct FavoritesListView: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .contentShape(Capsule())
-                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .compatGlassCapsule(interactive: true)
                             .foregroundStyle(Color.accentColor)
                     }
                     .buttonStyle(.plain)
 
                     if mergedFolders.contains(where: \.isDeletable) {
                         Button {
-                            withAnimation(.snappy(duration: 0.2)) {
+                            withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                                 isSelectingItems = false
                                 selectedItemIDs.removeAll()
                                 isManagingFolders.toggle()
@@ -742,7 +740,7 @@ public struct FavoritesListView: View {
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
                                 .contentShape(Capsule())
-                                .glassEffect(.regular.interactive(), in: .capsule)
+                                .compatGlassCapsule(interactive: true)
                                 .foregroundStyle(isManagingFolders ? Color.accentColor : Color.primary)
                         }
                         .buttonStyle(.plain)
@@ -763,14 +761,14 @@ public struct FavoritesListView: View {
             Spacer()
             if selectedFolderKey != nil {
                 Button {
-                    withAnimation(.snappy) { selectedFolderKey = nil }
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { selectedFolderKey = nil }
                 } label: {
                     Label("查看全部", systemImage: "square.grid.2x2")
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .contentShape(Capsule())
-                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .compatGlassCapsule(interactive: true)
                         .foregroundStyle(Color.accentColor)
                 }
                 .buttonStyle(.plain)
@@ -845,7 +843,7 @@ public struct FavoritesListView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture {
-                withAnimation(.snappy(duration: 0.2)) {
+                withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                     selectedFolderKey = isSelected ? nil : folder.key
                 }
                 if let col = folder.cloudCollection, !isSelected {
@@ -879,7 +877,7 @@ public struct FavoritesListView: View {
         .applyZoomSource(id: folderTID, in: zoomNamespace, cornerRadius: 20)
         .contextMenu {
             Button {
-                withAnimation(.snappy(duration: 0.2)) {
+                withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                     selectedFolderKey = isSelected ? nil : folder.key
                 }
                 if let col = folder.cloudCollection {
@@ -1216,7 +1214,7 @@ public struct FavoritesListView: View {
 }
 
 public struct LocalFollowListView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var cloudUsers: [UserBrief] = []
     @State private var isLoadingCloud = false
     @State private var cloudPage = 1
@@ -1237,7 +1235,7 @@ public struct LocalFollowListView: View {
 
         Group {
             if localEmpty && cloudEmpty && !isLoadingCloud {
-                ContentUnavailableView {
+                CompatContentUnavailableViewBuilder {
                     Label("暂无关注用户", systemImage: "person.badge.shield.checkmark")
                 } description: {
                     Text(appState.accounts.isLoggedIn
@@ -1357,7 +1355,6 @@ public struct LocalFollowListView: View {
                 .refreshable {
                     await syncCloudFollows(force: true)
                 }
-                .scrollEdgeEffectStyle(.soft, for: .top)
             }
         }
         .c001PageBackground()
@@ -1367,7 +1364,7 @@ public struct LocalFollowListView: View {
             if !localEmpty || !uniqueCloudUsers.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(isSelecting ? "完成" : "多选") {
-                        withAnimation(.snappy(duration: 0.2)) {
+                        withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) {
                             isSelecting.toggle()
                             if !isSelecting { selectedKeys.removeAll() }
                         }
@@ -1514,7 +1511,7 @@ public struct UserRepliesListView: View {
         var id: String { rawValue }
     }
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var activeTab: ReplyBoxTab = .sent
     @State private var scrolledTab: ReplyBoxTab? = .sent
 
@@ -1530,14 +1527,14 @@ public struct UserRepliesListView: View {
                     ) { uid, page in
                         try await API.userReplies(uid: uid, received: tab == .received, page: page)
                     }
-                    .containerRelativeFrame(.horizontal)
+                    .compatContainerRelativeFrameHorizontal()
                     .frame(maxHeight: .infinity)
                     .id(tab)
                 }
             }
-            .scrollTargetLayout()
+            .compatScrollTargetLayout()
         }
-        .scrollTargetBehavior(.paging)
+        .compatScrollTargetBehavior(.paging)
         .scrollPosition(id: $scrolledTab)
         .scrollClipDisabled()
         .c001PageBackground()
@@ -1552,19 +1549,19 @@ public struct UserRepliesListView: View {
                     titleProvider: \.rawValue,
                     budget: ToolbarStripBudget(hasBackButton: true),
                     onSelect: { tab in
-                        withAnimation(.snappy(duration: 0.24)) {
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                             activeTab = tab
                         }
                     }
                 )
             }
         }
-        .onChange(of: scrolledTab) { _, next in
+        .onChange(of: scrolledTab) { next in
             if let next, next != activeTab { activeTab = next }
         }
-        .onChange(of: activeTab) { _, next in
+        .onChange(of: activeTab) { next in
             if scrolledTab != next {
-                withAnimation(.snappy(duration: 0.22)) { scrolledTab = next }
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { scrolledTab = next }
             }
         }
     }
@@ -1589,7 +1586,7 @@ private struct LoggedInPagedActivityPage: View {
     let emptyIcon: String
     let loader: @Sendable (String, Int) async throws -> [HomeFeedRow]
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var rows: [HomeFeedRow] = []
     @State private var isLoading = false
     @State private var isLoadingMore = false
@@ -1601,7 +1598,7 @@ private struct LoggedInPagedActivityPage: View {
     var body: some View {
         Group {
             if !appState.accounts.isLoggedIn {
-                ContentUnavailableView {
+                CompatContentUnavailableViewBuilder {
                     Label("登录后查看", systemImage: emptyIcon)
                 } description: {
                     Text("需要登录酷安账号后读取云端记录。")
@@ -1616,7 +1613,7 @@ private struct LoggedInPagedActivityPage: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let errorMessage, rows.isEmpty {
-                ContentUnavailableView {
+                CompatContentUnavailableViewBuilder {
                     Label("加载失败", systemImage: "exclamationmark.triangle")
                 } description: {
                     Text(errorMessage)
@@ -1626,7 +1623,7 @@ private struct LoggedInPagedActivityPage: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if rows.isEmpty {
-                ContentUnavailableView(emptyTitle, systemImage: emptyIcon)
+                CompatContentUnavailableView(emptyTitle, systemImage: emptyIcon)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -1649,7 +1646,6 @@ private struct LoggedInPagedActivityPage: View {
                 .refreshable {
                     await reload(force: true)
                 }
-                .scrollEdgeEffectStyle(.soft, for: .top)
             }
         }
         .task(id: appState.sessionVersion) {
@@ -1715,7 +1711,7 @@ public struct StoredFeedCardRow: View {
     public let deleteTitle: String
     public let onDelete: () -> Void
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var hydrated: FeedItem?
     @State private var didAttemptHydration = false
@@ -1864,7 +1860,7 @@ private struct SelectableCardWrapper<Content: View>: View {
                     .onTapGesture(perform: onToggle)
             }
         }
-        .animation(.snappy(duration: 0.2), value: isSelecting)
+        .animation(.spring(response: 0.2, dampingFraction: 0.85), value: isSelecting)
     }
 }
 
@@ -1877,7 +1873,7 @@ private struct BatchSelectionBottomBar: View {
     let onDelete: () -> Void
 
     var body: some View {
-        GlassEffectContainer(spacing: 12) {
+        CompatGlassContainer(spacing: 12) {
             HStack(spacing: 12) {
                 Button(allSelected ? "取消全选" : "全选", action: onToggleSelectAll)
                     .font(.subheadline.weight(.medium))
@@ -1912,7 +1908,7 @@ private struct BatchSelectionBottomBar: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .glassEffect(.regular, in: .capsule)
+            .compatGlassCapsule()
         }
         .padding(.horizontal, 14)
         .padding(.bottom, 8)

@@ -13,7 +13,7 @@ public struct MediaGridView: View {
     public let items: [FeedMedia]
     public var onTapItem: ((Int) -> Void)?
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @Environment(\.suppressMediaTap) private var suppressMediaTap
     @Environment(\.mediaOpenAction) private var mediaOpenAction
@@ -170,7 +170,7 @@ public struct MediaActionsContextMenu: View {
     public let onViewFull: () -> Void
     public let onShareFile: (URL) -> Void
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
 
     public init(
         item: FeedMedia,
@@ -423,7 +423,7 @@ extension MediaGridView {
                     .font(.caption2.weight(.semibold))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .glassEffect(.regular, in: .capsule)
+                    .compatGlassCapsule()
                     .foregroundStyle(.primary)
                 }
                 if showHDR { badgePill("HDR") }
@@ -440,7 +440,7 @@ extension MediaGridView {
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .glassEffect(.regular, in: .capsule)
+            .compatGlassCapsule()
             .foregroundStyle(.primary)
     }
 
@@ -477,7 +477,7 @@ public struct PhotoStackCardView<MenuContent: View>: View {
     public var onShareFile: ((URL) -> Void)? = nil
     @ViewBuilder public let contextMenuBuilder: (FeedMedia, Int) -> MenuContent
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @Environment(\.replySwipeLock) private var replySwipeLock
     @Environment(\.replyCardCoordinateSpace) private var replyCardCoordinateSpace
@@ -711,7 +711,7 @@ public struct PhotoStackCardView<MenuContent: View>: View {
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .glassEffect(.regular, in: .capsule)
+                            .compatGlassCapsule()
                             .foregroundStyle(.primary)
                         }
                         if showStackHDR { stackPill("HDR") }
@@ -749,7 +749,7 @@ public struct PhotoStackCardView<MenuContent: View>: View {
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .compatGlassCapsule(interactive: true)
                         .foregroundStyle(.primary)
                     }
                 }
@@ -769,7 +769,7 @@ public struct PhotoStackCardView<MenuContent: View>: View {
         .animation(adaptivePerItemAspect ? .interpolatingSpring(stiffness: 220, damping: 24) : nil, value: maxCardHeight)
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.width
-        } action: { _, newWidth in
+        } action: { newWidth in
             if newWidth > 80, abs(newWidth - availableWidth) > 2 {
                 availableWidth = newWidth
             }
@@ -798,7 +798,7 @@ public struct PhotoStackCardView<MenuContent: View>: View {
                 Color.clear
                     .onGeometryChange(for: CGRect.self) { proxy in
                         proxy.frame(in: .named(replyCardCoordinateSpace))
-                    } action: { _, rect in
+                    } action: { rect in
                         replySwipeLock?.updateMediaFrame(id: transitionSeed, rect: rect)
                     }
                     .onDisappear {
@@ -876,7 +876,7 @@ public struct PhotoStackCardView<MenuContent: View>: View {
             .monospacedDigit()
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
-            .glassEffect(.regular, in: .capsule)
+            .compatGlassCapsule()
             .foregroundStyle(.primary)
     }
 }
@@ -1116,9 +1116,8 @@ public struct AnimatedGIFView: UIViewRepresentable {
 }
 
 @MainActor
-@Observable
-final class ContextMenuPreviewBridge {
-    var isDismissing: Bool = false
+final class ContextMenuPreviewBridge : ObservableObject {
+    @Published var isDismissing: Bool = false
 }
 
 public struct MediaContextMenuPreview: View {
@@ -1352,7 +1351,7 @@ public struct MediaContextMenuPreview: View {
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
-                            .glassEffect(.regular, in: .capsule)
+                            .compatGlassCapsule()
                             .foregroundStyle(.primary)
                         }
                         if isHDR {
@@ -1360,7 +1359,7 @@ public struct MediaContextMenuPreview: View {
                                 .font(.caption2.weight(.semibold))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 3)
-                                .glassEffect(.regular, in: .capsule)
+                                .compatGlassCapsule()
                                 .foregroundStyle(.primary)
                         }
                     }
@@ -1778,7 +1777,7 @@ struct HorizontalDeckPanOverlay: UIViewRepresentable {
                         self?.onImageUpgraded?(upgradedImage)
                     }
                 )
-                .environment(appState)
+                .environmentObject(appState)
             )
             addChild(host)
             host.view.backgroundColor = .clear
@@ -2163,7 +2162,7 @@ public struct NativeMediaContextMenuOverlay: UIViewRepresentable {
     public let onTap: () -> Void
     public let onShareFile: (URL) -> Void
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
 
     public init(
         item: FeedMedia,

@@ -4,7 +4,7 @@ import UIKit
 import WebKit
 
 public struct WebLoginSheet: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
 
     public init() {}

@@ -7,7 +7,7 @@ public struct UserDetailView: View {
     public let initialAvatar: String?
     public let initialTab: String?
 
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
     @State private var transitionSeed = UUID().uuidString
     @State private var profile: UserProfile?
@@ -140,26 +140,17 @@ public struct UserDetailView: View {
                                         Color.clear
                                     }
                                 }
-                                .containerRelativeFrame(.horizontal)
+                                .compatContainerRelativeFrameHorizontal()
                                 .frame(maxHeight: .infinity)
                                 .id(item)
                             }
                         }
-                        .scrollTargetLayout()
+                        .compatScrollTargetLayout()
                     }
-                    .scrollTargetBehavior(.paging)
+                    .compatScrollTargetBehavior(.paging)
                     .scrollPosition(id: $scrolledTab)
                     .scrollClipDisabled()
-                    .onScrollGeometryChange(for: HorizontalPagerGeometry.self) { geo in
-                        HorizontalPagerGeometry(
-                            containerWidth: geo.containerSize.width,
-                            contentWidth: geo.contentSize.width,
-                            offsetX: geo.contentOffset.x + geo.contentInsets.leading
-                        )
-                    } action: { _, pagerGeo in
-                        syncInitialHorizontalPage(pagerGeo: pagerGeo, userTabs: userTabs, proxy: horizontalProxy)
                     }
-                }
 
                 PinnedEntityHeaderOverlay(
                     coordinator: headerScroll,
@@ -177,7 +168,7 @@ public struct UserDetailView: View {
                             tab = selected
                         },
                         onReselect: { current in
-                            withAnimation(.snappy) {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                                 proxy.scrollTo("user-top-\(current.rawValue)", anchor: .top)
                             }
                         }
@@ -202,7 +193,7 @@ public struct UserDetailView: View {
                         showFollowButton: profile != nil && resolvedNumericUID != appState.accounts.activeUID,
                         isDisabled: isTogglingFollow,
                         onTapAvatar: {
-                            withAnimation(.snappy) {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
                                 proxy.scrollTo("user-top-\(tab.rawValue)", anchor: .top)
                             }
                         },
@@ -287,7 +278,7 @@ public struct UserDetailView: View {
                     }
                 }
             }
-            .onChange(of: scrolledTab) { _, newTab in
+            .onChange(of: scrolledTab) { newTab in
                 guard let newTab else { return }
                 if let pending = pendingInitialTab, newTab != pending {
                     return
@@ -296,13 +287,13 @@ public struct UserDetailView: View {
                     tab = newTab
                 }
             }
-            .onChange(of: tab) { _, nextTab in
+            .onChange(of: tab) { nextTab in
                 if let pending = pendingInitialTab, nextTab != pending {
                     pendingInitialTab = nil
                 }
                 headerScroll.switchToTab(nextTab)
                 if scrolledTab != nextTab {
-                    withAnimation(.snappy(duration: 0.24)) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                         scrolledTab = nextTab
                     }
                 }
@@ -408,12 +399,6 @@ public struct UserDetailView: View {
                     .frame(width: 0, height: 0)
                     .allowsHitTesting(false)
             }
-        }
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .onScrollGeometryChange(for: CGFloat.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top
-        } action: { _, newOffset in
-            headerScroll.recordScrollOffset(newOffset, for: item)
         }
         .refreshable {
             await reloadProfileHeader(showPromptOnCaptcha: true)
@@ -540,7 +525,7 @@ public struct UserDetailView: View {
     @ViewBuilder
     private func userStatsButtons(_ profile: UserProfile) -> some View {
         Button {
-            withAnimation(.snappy) { tab = .feeds }
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { tab = .feeds }
         } label: {
             Text("\(Formatting.count(profile.feedNum)) 动态")
                 .lineLimit(1)
@@ -548,7 +533,7 @@ public struct UserDetailView: View {
         .buttonStyle(.plain)
 
         Button {
-            withAnimation(.snappy) { tab = .following }
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { tab = .following }
         } label: {
             Text("\(Formatting.count(profile.followNum)) 关注")
                 .lineLimit(1)
@@ -556,7 +541,7 @@ public struct UserDetailView: View {
         .buttonStyle(.plain)
 
         Button {
-            withAnimation(.snappy) { tab = .fans }
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { tab = .fans }
         } label: {
             Text("\(Formatting.count(profile.fansNum)) 粉丝")
                 .lineLimit(1)
@@ -587,7 +572,7 @@ public struct UserDetailView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .contentShape(Capsule())
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .compatGlassCapsule(interactive: true)
             .foregroundStyle(Color.accentColor)
             .applyZoomSource(id: equipSourceID, in: zoomNamespace)
         }
@@ -715,7 +700,6 @@ public struct UserDetailView: View {
                     }
                 }
             }
-            .scrollEdgeEffectHidden(true)
         }
     }
 
@@ -750,7 +734,7 @@ public struct UserDetailView: View {
                 .padding(.vertical, 40)
         } else if isEmpty {
             if let errMsg = tabErrors[item], !errMsg.isEmpty {
-                ContentUnavailableView {
+                CompatContentUnavailableViewBuilder {
                     Label("暂时无法加载", systemImage: "exclamationmark.triangle")
                 } description: {
                     Text(errMsg.contains("官方") ? "酷安服务端限制第三方客户端读取此用户的回复列表" : errMsg)
@@ -762,7 +746,7 @@ public struct UserDetailView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 200)
             } else {
-                ContentUnavailableView("暂无\(item.rawValue)", systemImage: "tray")
+                CompatContentUnavailableView("暂无\(item.rawValue)", systemImage: "tray")
                     .frame(maxWidth: .infinity, minHeight: 200)
             }
         } else {
@@ -874,7 +858,7 @@ public struct UserDetailView: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .contentShape(Capsule())
-                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .compatGlassCapsule(interactive: true)
                             .foregroundStyle(Color.accentColor)
                             .applyZoomCapsuleSource(id: moreSourceID, in: zoomNamespace)
                         }
@@ -930,19 +914,19 @@ public struct UserDetailView: View {
         let lowerURL = card.url.lowercased()
         let lowerTitle = card.title.lowercased()
         if !card.users.isEmpty || lowerURL.contains("followlist") || lowerTitle.contains("关注的人") || lowerTitle.contains("关注的酷友") {
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                 tab = .following
             }
             return
         }
         if lowerURL.contains("fanslist") || lowerTitle.contains("粉丝") {
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                 tab = .fans
             }
             return
         }
         if !card.feeds.isEmpty || lowerTitle.contains("动态") {
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                 tab = .feeds
             }
             return

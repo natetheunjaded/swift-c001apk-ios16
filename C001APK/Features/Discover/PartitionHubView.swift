@@ -77,7 +77,7 @@ private struct PartitionWidgetDefinition: Identifiable, Sendable {
 }
 
 public struct PartitionHubView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @Environment(\.zoomNamespace) private var zoomNamespace
 
     @State private var placedWidgets: [PlacedPartitionWidget] = Self.loadSavedWidgets()
@@ -205,7 +205,7 @@ public struct PartitionHubView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if visiblePlaced.isEmpty {
-                    ContentUnavailableView {
+                    CompatContentUnavailableViewBuilder {
                         Label("暂无小组件", systemImage: "square.grid.2x2")
                     } description: {
                         Text("点击右上角“添加”可自由添加分区、首页频道或我的内容小组件。")
@@ -228,7 +228,6 @@ public struct PartitionHubView: View {
             }
         }
         .scrollDisabled(draggingWidgetID != nil || resizingWidgetID != nil)
-        .scrollEdgeEffectStyle(.soft, for: .top)
         .c001PageBackground()
         .navigationTitle("分区")
         .navigationBarTitleDisplayMode(.inline)
@@ -419,7 +418,7 @@ public struct PartitionHubView: View {
         .animation(.spring(response: 0.34, dampingFraction: 0.82), value: layout.totalHeight)
         .onGeometryChange(for: CGFloat.self) { geo in
             geo.size.width
-        } action: { _, newWidth in
+        } action: { newWidth in
             var noAnim = Transaction()
             noAnim.animation = nil
             withTransaction(noAnim) {
@@ -492,7 +491,7 @@ public struct PartitionHubView: View {
                         .foregroundStyle(.primary)
                         .frame(width: 26, height: 26)
                         .contentShape(Circle())
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .compatGlassCircle(interactive: true)
                 }
                 .buttonStyle(.plain)
                 .offset(x: displayMode == .s1x1 ? -2 : -4, y: displayMode == .s1x1 ? -2 : -4)
@@ -793,7 +792,7 @@ private struct ControlCenterResizeGrip: View {
         let shape = ControlCenterResizeArcShape()
         Color.clear
             .frame(width: 36, height: 36)
-            .glassEffect(.regular.interactive(), in: shape)
+            .compatGlassShape(shape, interactive: true)
     }
 }
 

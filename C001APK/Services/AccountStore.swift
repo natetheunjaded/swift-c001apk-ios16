@@ -1,24 +1,23 @@
 import CoolapkKit
 import Foundation
-import Observation
+import Combine
 import Security
 
 @MainActor
-@Observable
-public final class AccountStore {
+public final class AccountStore : ObservableObject {
     private static let accountsDefaultsKey = "c001apk.accounts.v1"
     private static let activeUIDDefaultsKey = "c001apk.activeUid.v1"
     private static let keychainService = "app.awavenue.c001apk.tokens"
 
-    public private(set) var accounts: [SavedAccount] = []
-    public private(set) var activeUID: String?
+    @Published public private(set) var accounts: [SavedAccount] = []
+    @Published public private(set) var activeUID: String?
 
     public var activeAccount: SavedAccount? {
         guard let activeUID else { return nil }
         return accounts.first { $0.uid == activeUID && !$0.needsRelogin }
     }
 
-    public var isLoggedIn: Bool { activeAccount != nil }
+    @Published public var isLoggedIn: Bool { activeAccount != nil }
 
     public init() {
         loadFromDisk()

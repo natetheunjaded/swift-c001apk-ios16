@@ -113,7 +113,7 @@ public struct EmojiPickerView: View {
                         ForEach(availableCategories) { category in
                             let isSelected = selectedCategory == category
                             Button {
-                                withAnimation(.snappy(duration: 0.18)) {
+                                withAnimation(.spring(response: 0.18, dampingFraction: 0.85)) {
                                     selectedCategory = category
                                 }
                             } label: {
@@ -132,7 +132,6 @@ public struct EmojiPickerView: View {
                     }
                     .padding(.horizontal, 12)
                 }
-                .scrollEdgeEffectHidden(true)
                 .padding(.bottom, 6)
             }
 
@@ -164,7 +163,6 @@ public struct EmojiPickerView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 12)
             }
-            .scrollEdgeEffectHidden(true)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: width, height: height, alignment: .top)

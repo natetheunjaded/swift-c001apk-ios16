@@ -1,4 +1,4 @@
-import Observation
+import Combine
 import SwiftUI
 import UIKit
 
@@ -34,7 +34,7 @@ public struct FloatingTabStrip<Item: Identifiable & Hashable>: View where Item.I
         let _ = badgeRevision
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                GlassEffectContainer(spacing: 8) {
+                CompatGlassContainer(spacing: 8) {
                     HStack(spacing: 8) {
                         ForEach(items) { item in
                             let isSelected = (selection?.id == item.id)
@@ -43,7 +43,7 @@ public struct FloatingTabStrip<Item: Identifiable & Hashable>: View where Item.I
                                 if isSelected {
                                     onReselect?(item)
                                 } else {
-                                    withAnimation(.snappy(duration: 0.24)) {
+                                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                         onSelect(item)
                                     }
                                 }
@@ -66,7 +66,7 @@ public struct FloatingTabStrip<Item: Identifiable & Hashable>: View where Item.I
                                 .padding(.vertical, 8)
                                 .contentShape(Capsule())
                                 .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
-                                .glassEffect(.regular.interactive(), in: .capsule)
+                                .compatGlassCapsule(interactive: true)
                             }
                             .buttonStyle(.plain)
                             .contentShape(Capsule())
@@ -78,9 +78,9 @@ public struct FloatingTabStrip<Item: Identifiable & Hashable>: View where Item.I
                 .padding(.vertical, 8)
             }
             .scrollClipDisabled()
-            .onChange(of: selection?.id) { _, newID in
+            .onChange(of: selection?.id) { newID in
                 guard let newID else { return }
-                withAnimation(.snappy(duration: 0.24)) {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                     proxy.scrollTo(newID, anchor: .center)
                 }
             }
@@ -107,7 +107,7 @@ private struct ToolbarContainerWidthReaderModifier: ViewModifier {
         content
             .onGeometryChange(for: CGFloat.self) { geo in
                 geo.size.width
-            } action: { _, newWidth in
+            } action: { newWidth in
                 if newWidth > 0, abs((width ?? 0) - newWidth) > 0.5 {
                     width = newWidth
                 }
@@ -376,7 +376,7 @@ public struct ToolbarCategoryStrip<Item: Identifiable & Hashable>: View where It
                             if isSelected {
                                 onReselect?(item)
                             } else {
-                                withAnimation(.snappy(duration: 0.24)) {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                                     onSelect(item)
                                 }
                             }
@@ -412,10 +412,10 @@ public struct ToolbarCategoryStrip<Item: Identifiable & Hashable>: View where It
                         .id(item.id)
                     }
                 }
-                .animation(.snappy(duration: 0.24), value: selection?.id)
+                .animation(.spring(response: 0.24, dampingFraction: 0.85), value: selection?.id)
                 .onGeometryChange(for: CGFloat.self) { geo in
                     geo.size.width
-                } action: { _, newWidth in
+                } action: { newWidth in
                     if abs(newWidth - measuredContentWidth) > 0.5 {
                         measuredContentWidth = newWidth
                     }
@@ -431,9 +431,9 @@ public struct ToolbarCategoryStrip<Item: Identifiable & Hashable>: View where It
                     proxy.scrollTo(id, anchor: .center)
                 }
             }
-            .onChange(of: selection?.id) { _, newID in
+            .onChange(of: selection?.id) { newID in
                 guard let newID else { return }
-                withAnimation(.snappy(duration: 0.24)) {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                     proxy.scrollTo(newID, anchor: .center)
                 }
             }
@@ -557,29 +557,26 @@ public struct CollapsedNavEntityToolbar: ToolbarContent {
 /// Coordinates high-frequency vertical scroll offsets for tabbed detail pages with a collapsible header.
 /// Isolates `scrollOffset` inside an `@Observable` object so parent views and feed lists never re-evaluate while dragging.
 @MainActor
-@Observable
-public final class EntityHeaderScrollCoordinator<TabKey: Hashable> {
+public final class EntityHeaderScrollCoordinator<TabKey: Hashable>: ObservableObject {
     public static var defaultPinnedTopClearance: CGFloat { 0 }
 
     /// Active tab's vertical scroll offset. Read ONLY inside `PinnedEntityHeaderOverlay` transforms.
-    public var scrollOffset: CGFloat = 0
+    @Published public var scrollOffset: CGFloat = 0
 
     /// Measured unscaled height of the header card.
-    public var headerHeight: CGFloat
+    @Published public var headerHeight: CGFloat
 
     /// Measured height of the horizontal category strip.
-    public var stripHeight: CGFloat
+    @Published public var stripHeight: CGFloat
 
     /// Discrete collapsed flag with hysteresis for top-bar `CollapsedNavEntityToolbar`.
-    public private(set) var isNavCollapsed: Bool = false
+    @Published public private(set) var isNavCollapsed: Bool = false
 
     /// Tabs that have been entered and should keep their `ScrollView` mounted to preserve scroll position.
-    public var visitedTabs: Set<TabKey> = []
+    @Published public var visitedTabs: Set<TabKey> = []
 
-    @ObservationIgnored
     private var offsetsByTab: [TabKey: CGFloat] = [:]
 
-    @ObservationIgnored
     private var activeTab: TabKey?
 
     public init(
@@ -661,7 +658,7 @@ public final class EntityHeaderScrollCoordinator<TabKey: Hashable> {
         let saved = offsetsByTab[tab] ?? 0
         let collapseLimit = max(headerHeight + 24, 160)
         let visualTarget = saved > collapseLimit ? collapseLimit : saved
-        withAnimation(.snappy(duration: 0.24)) {
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
             scrollOffset = visualTarget
             updateNavCollapsed(for: saved, animated: false)
         }
@@ -671,7 +668,7 @@ public final class EntityHeaderScrollCoordinator<TabKey: Hashable> {
         guard headerHeight > 1 else {
             if isNavCollapsed {
                 if animated {
-                    withAnimation(.snappy(duration: 0.22)) {
+                    withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                         isNavCollapsed = false
                     }
                 } else {
@@ -690,7 +687,7 @@ public final class EntityHeaderScrollCoordinator<TabKey: Hashable> {
             return
         }
         if animated {
-            withAnimation(.snappy(duration: 0.22)) {
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                 isNavCollapsed = nextCollapsed
             }
         } else {
@@ -767,7 +764,7 @@ public struct PinnedEntityHeaderOverlay<TabKey: Hashable, Header: View, TabStrip
                                 .onAppear {
                                     coordinator.updateHeaderHeight(geo.size.height, hasHeader: true)
                                 }
-                                .onChange(of: geo.size.height) { _, h in
+                                .onChange(of: geo.size.height) { h in
                                     coordinator.updateHeaderHeight(h, hasHeader: true)
                                 }
                         }
@@ -792,7 +789,7 @@ public struct PinnedEntityHeaderOverlay<TabKey: Hashable, Header: View, TabStrip
                             .onAppear {
                                 coordinator.updateStripHeight(geo.size.height)
                             }
-                            .onChange(of: geo.size.height) { _, h in
+                            .onChange(of: geo.size.height) { h in
                                 coordinator.updateStripHeight(h)
                             }
                     }
@@ -821,10 +818,8 @@ public struct HorizontalPagerGeometry: Equatable, Sendable {
 /// Prevents SwiftUI `ScrollView(.horizontal)` `.scrollPosition(id:)` from snapping an initially non-first
 /// default tab back to index 0 on first layout, and aligns the pager immediately without animation.
 @MainActor
-@Observable
-public final class HorizontalPagerAligner {
-    public var pendingTabID: String?
-    @ObservationIgnored
+public final class HorizontalPagerAligner : ObservableObject {
+    @Published public var pendingTabID: String?
     private var didAttemptResync = false
 
     public init() {}

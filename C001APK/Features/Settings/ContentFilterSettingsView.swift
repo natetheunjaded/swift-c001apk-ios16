@@ -2,7 +2,7 @@ import CoolapkKit
 import SwiftUI
 
 public struct ContentFilterSettingsView: View {
-    @Environment(AppState.self) private var appState
+    @EnvironmentObject private var appState: AppState
     @State private var newKeyword = ""
     @State private var newRuleKind: FilterRuleKind = .text
     @State private var newReason = ""
@@ -10,7 +10,7 @@ public struct ContentFilterSettingsView: View {
     public init() {}
 
     public var body: some View {
-        @Bindable var filter = appState.contentFilter
+        @ObservedObject var filter = appState.contentFilter
 
         Form {
             Section {
