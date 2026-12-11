@@ -107,7 +107,9 @@ public struct HomeView: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 if !appState.settings.hideHomePublishButton {
-                    let shouldPreserveTabInset = !appState.homeNavigationPath.isEmpty || isHoldingTabInsetForReturn || appState.compatIsTabBarHidden(for: .home)
+                    let navNotEmpty = !appState.homeNavigationPath.isEmpty
+                    let tabHidden = appState.compatIsTabBarHidden(for: .home)
+                    let shouldPreserveTabInset = navNotEmpty || isHoldingTabInsetForReturn || tabHidden
                     let missingTabInset = shouldPreserveTabInset ? max(0, lastRootBottomInset - currentSafeAreaBottom) : 0
                     HomePublishFAB(fabState: fabState) {
                         if appState.accounts.isLoggedIn {
