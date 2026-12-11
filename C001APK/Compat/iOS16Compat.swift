@@ -185,7 +185,6 @@ struct CompatContentUnavailableViewBuilder<LabelContent: View, DescriptionConten
     let description: DescriptionContent
     let actions: ActionsContent
 
-    @ViewBuilder
     init(
         @ViewBuilder label: () -> LabelContent,
         @ViewBuilder description: () -> DescriptionContent,
@@ -196,7 +195,6 @@ struct CompatContentUnavailableViewBuilder<LabelContent: View, DescriptionConten
         self.actions = actions()
     }
 
-    @ViewBuilder
     init(
         @ViewBuilder label: () -> LabelContent,
         @ViewBuilder description: () -> DescriptionContent

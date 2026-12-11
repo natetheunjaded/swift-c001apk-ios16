@@ -402,7 +402,7 @@ private struct TabBarHiddenRouteModifier: ViewModifier {
                     onWillAppear: { tabBarController, animated in
                         let tab = observedTab ?? appState.selectedTab
                         observedTab = tab
-                        appState.compatSetTabBarHidden(seed: routeSeed, tab: tab)
+                        appState.setTabBarHidden(seed: routeSeed, tab: tab)
                         if let tabBarController, !tabBarController.compatIsTabBarHidden {
                             tabBarController.compatSetTabBarHidden(true, animated: animated)
                         }
@@ -438,7 +438,7 @@ private struct TabBarHiddenRouteModifier: ViewModifier {
             .onAppear {
                 let tab = appState.selectedTab
                 observedTab = tab
-                appState.compatSetTabBarHidden(seed: routeSeed, tab: tab)
+                appState.setTabBarHidden(seed: routeSeed, tab: tab)
             }
     }
 }

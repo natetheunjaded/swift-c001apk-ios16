@@ -3754,7 +3754,8 @@ public struct PageFeedView: View {
             VStack(spacing: 0) {
                 Color.clear.frame(height: 10)
                 LazyVStack(spacing: 10) {
-                    ForEach(Array(configVariants.enumerated()), id: \.offset) { variant in
+                    ForEach(Array(configVariants.enumerated()), id: \.offset) { element in
+                        let variant = element.element
                         Button {
                             if configVariants.count >= 2 {
                                 showConfigCompareSheet = true

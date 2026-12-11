@@ -28,6 +28,10 @@ public struct HomeView: View {
         return displayTab.id
     }
 
+    private var homeLoadTaskID: String {
+        "\(appState.isSessionBootstrapped)|\(appState.settings.onboardingCompleted)|\(appState.sessionVersion)|\(appState.settings.enableCloudFollowLoad)|\(activeDisplayTab.id)|\(followViewModel.segment.rawValue)"
+    }
+
     public var body: some View {
         let displayTabs: [HomeDisplayTab] = appState.settings.homeTabConfig.visibleDisplayTabs
         let resolvedInitialTab: HomeDisplayTab = {
@@ -242,7 +246,7 @@ public struct HomeView: View {
                     appState.settings.homeTabConfig = config
                 }
             }
-            .task(id: "\(appState.isSessionBootstrapped)|\(appState.settings.onboardingCompleted)|\(appState.sessionVersion)|\(appState.settings.enableCloudFollowLoad)|\(activeDisplayTab.id)|\(followViewModel.segment.rawValue)") {
+            .task(id: homeLoadTaskID) {
                 guard appState.isSessionBootstrapped, appState.settings.onboardingCompleted else { return }
                 switch activeDisplayTab {
                 case let .builtin(tab):
