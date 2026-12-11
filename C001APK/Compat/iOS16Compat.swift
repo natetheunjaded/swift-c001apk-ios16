@@ -60,6 +60,7 @@ extension View {
 
 // MARK: - GlassEffectContainer (iOS 26) 降级为普通容器
 
+@MainActor
 struct CompatGlassContainer<Content: View>: View {
     let spacing: CGFloat
     let content: Content
