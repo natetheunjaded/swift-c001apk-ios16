@@ -67,6 +67,153 @@ public struct HomeView: View {
         }
     }
 
+    private var resolvedActiveDisplayTab: HomeDisplayTab {
+        let tabs = appState.settings.homeTabConfig.visibleDisplayTabs
+        if let selectedDisplayTab, tabs.contains(selectedDisplayTab) {
+            return selectedDisplayTab
+        }
+        if let savedID = appState.homeSelectedDisplayTabID,
+           let matched = tabs.first(where: { $0.id == savedID }) {
+            return matched
+        }
+        return tabs.first ?? .builtin(.feed)
+    }
+
+    private func handleBottomGeometryChange(_ newBottom: CGFloat) {
+        currentSafeAreaBottom = newBottom
+        let navEmpty = appState.homeNavigationPath.isEmpty
+        let tabHidden = appState.isTabBarHidden(for: .home)
+        if navEmpty && !tabHidden && !isHoldingTabInsetForReturn {
+            lastRootBottomInset = newBottom
+        }
+        if isHoldingTabInsetForReturn && newBottom >= lastRootBottomInset - 2 {
+            holdReleaseTask?.cancel()
+            holdReleaseTask = nil
+            isHoldingTabInsetForReturn = false
+        }
+    }
+
+    private func handleTabBarHiddenChange(_ isHidden: Bool) {
+        let wasHidden = previousTabBarHiddenForHome
+        previousTabBarHiddenForHome = isHidden
+        if wasHidden && !isHidden {
+            holdReleaseTask?.cancel()
+            isHoldingTabInsetForReturn = true
+            holdReleaseTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                isHoldingTabInsetForReturn = false
+            }
+        }
+    }
+
+    private func handleDisplayTabsChange(_ newTabs: [HomeDisplayTab]) {
+        if let current = selectedDisplayTab, !newTabs.contains(current) {
+            let fallback = newTabs.first ?? .builtin(.feed)
+            pendingAlignmentTab = nil
+            selectedDisplayTab = fallback
+            scrolledDisplayTab = fallback
+        } else if let current = selectedDisplayTab, current != newTabs.first {
+            pendingAlignmentTab = current
+            didAttemptInitialTabResync = false
+        }
+    }
+
+    private func handleScrolledTabChange(_ newTab: HomeDisplayTab?) {
+        if let pending = pendingAlignmentTab, newTab != pending {
+            return
+        }
+        let tabs = appState.settings.homeTabConfig.visibleDisplayTabs
+        if let newTab, newTab != selectedDisplayTab, tabs.contains(newTab) {
+            pendingAlignmentTab = nil
+            selectedDisplayTab = newTab
+        }
+    }
+
+    private func handleActiveTabChange(_ newTab: HomeDisplayTab) {
+        appState.homeSelectedDisplayTabID = newTab.id
+        if case let .builtin(builtin) = newTab {
+            appState.homeSelectedTab = builtin
+        }
+        fabState.syncForActivePage(pageID: pageID(for: newTab))
+        if scrolledDisplayTab != newTab {
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                scrolledDisplayTab = newTab
+            }
+        }
+    }
+
+    private func handleFollowSegmentChange() {
+        let activeTab = resolvedActiveDisplayTab
+        if case .builtin(.follow) = activeTab {
+            fabState.syncForActivePage(pageID: pageID(for: activeTab))
+        }
+    }
+
+    private func loadMenuAvatars() async {
+        for account in appState.accounts.accounts where !account.avatar.isEmpty {
+            if let cached = ImagePipeline.cachedImageSync(urlString: account.avatar, maxPixelSize: 120) {
+                menuAvatarsByUID[account.uid] = Self.circularMenuAvatar(cached.image)
+            } else if let cachedAny = ImagePipeline.cachedAnyImageSync(urlString: account.avatar) {
+                menuAvatarsByUID[account.uid] = Self.circularMenuAvatar(cachedAny.image)
+            } else if let loaded = await ImagePipeline.shared.loadImage(urlString: account.avatar, maxPixelSize: 120) {
+                guard !Task.isCancelled else { return }
+                menuAvatarsByUID[account.uid] = Self.circularMenuAvatar(loaded.image)
+            }
+        }
+    }
+
+    private func syncServerTabsIfNeeded() async {
+        guard appState.isSessionBootstrapped,
+              appState.settings.onboardingCompleted,
+              !appState.didSyncServerTabsThisLaunch else { return }
+        appState.didSyncServerTabsThisLaunch = true
+        guard let fetched = try? await API.homeTabChannels(), !fetched.isEmpty else { return }
+        var config = appState.settings.homeTabConfig
+        config.didAutoFetchServerTabs = true
+        let result = HomeTabConfiguration.mergeServerTabs(
+            fetched,
+            into: &config.serverTabs,
+            hiddenIDs: &config.hiddenServerTabIDs,
+            defaultHidden: false
+        )
+        if result.hasChanges || config != appState.settings.homeTabConfig {
+            appState.settings.homeTabConfig = config
+        }
+    }
+
+    private func loadActiveTabContent() async {
+        guard appState.isSessionBootstrapped, appState.settings.onboardingCompleted else { return }
+        let activeTab = resolvedActiveDisplayTab
+        switch activeTab {
+        case let .builtin(tab):
+            if tab == .follow {
+                await followViewModel.loadInitial(segment: followViewModel.segment, appState: appState)
+            } else {
+                await viewModel.loadInitial(tab: tab, appState: appState)
+            }
+        case let .server(sTab):
+            await viewModel.loadInitialServerTab(sTab, appState: appState)
+        }
+    }
+
+    private func refreshActiveTabContent() {
+        guard appState.settings.onboardingCompleted else { return }
+        let activeTab = resolvedActiveDisplayTab
+        Task {
+            switch activeTab {
+            case let .builtin(tab):
+                if tab == .follow {
+                    await followViewModel.loadInitial(segment: followViewModel.segment, appState: appState, force: true)
+                } else {
+                    await viewModel.loadInitial(tab: tab, appState: appState, force: true)
+                }
+            case let .server(sTab):
+                await viewModel.loadInitialServerTab(sTab, appState: appState, force: true)
+            }
+        }
+    }
+
     public var body: some View {
         let displayTabs: [HomeDisplayTab] = appState.settings.homeTabConfig.visibleDisplayTabs
         let resolvedInitialTab: HomeDisplayTab = {
@@ -104,28 +251,10 @@ public struct HomeView: View {
             .onGeometryChange(for: CGFloat.self) { geo in
                 geo.safeAreaInsets.bottom
             } action: { newBottom in
-                currentSafeAreaBottom = newBottom
-                if appState.homeNavigationPath.isEmpty && !appState.isTabBarHidden(for: .home) && !isHoldingTabInsetForReturn {
-                    lastRootBottomInset = newBottom
-                }
-                if isHoldingTabInsetForReturn && newBottom >= lastRootBottomInset - 2 {
-                    holdReleaseTask?.cancel()
-                    holdReleaseTask = nil
-                    isHoldingTabInsetForReturn = false
-                }
+                self.handleBottomGeometryChange(newBottom)
             }
             .onChange(of: appState.isTabBarHidden(for: .home)) { isHidden in
-                let wasHidden = previousTabBarHiddenForHome
-                previousTabBarHiddenForHome = isHidden
-                if wasHidden && !isHidden {
-                    holdReleaseTask?.cancel()
-                    isHoldingTabInsetForReturn = true
-                    holdReleaseTask = Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(400))
-                        guard !Task.isCancelled else { return }
-                        isHoldingTabInsetForReturn = false
-                    }
-                }
+                self.handleTabBarHiddenChange(isHidden)
             }
             .onDisappear {
                 holdReleaseTask?.cancel()
@@ -189,52 +318,19 @@ public struct HomeView: View {
                 HomeTabsEditorSheet()
             }
             .onChange(of: displayTabs) { newTabs in
-                if let current = selectedDisplayTab, !newTabs.contains(current) {
-                    let fallback = newTabs.first ?? .builtin(.feed)
-                    pendingAlignmentTab = nil
-                    selectedDisplayTab = fallback
-                    scrolledDisplayTab = fallback
-                } else if let current = selectedDisplayTab, current != newTabs.first {
-                    pendingAlignmentTab = current
-                    didAttemptInitialTabResync = false
-                }
+                self.handleDisplayTabsChange(newTabs)
             }
             .onChange(of: scrolledDisplayTab) { newTab in
-                if let pending = pendingAlignmentTab, newTab != pending {
-                    return
-                }
-                if let newTab, newTab != selectedDisplayTab, displayTabs.contains(newTab) {
-                    pendingAlignmentTab = nil
-                    selectedDisplayTab = newTab
-                }
+                self.handleScrolledTabChange(newTab)
             }
             .onChange(of: activeDisplayTab) { newTab in
-                appState.homeSelectedDisplayTabID = newTab.id
-                if case let .builtin(builtin) = newTab {
-                    appState.homeSelectedTab = builtin
-                }
-                fabState.syncForActivePage(pageID: pageID(for: newTab))
-                if scrolledDisplayTab != newTab {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
-                        scrolledDisplayTab = newTab
-                    }
-                }
+                self.handleActiveTabChange(newTab)
             }
             .onChange(of: followViewModel.segment) { _ in
-                if case .builtin(.follow) = activeDisplayTab {
-                    fabState.syncForActivePage(pageID: pageID(for: activeDisplayTab))
-                }
+                self.handleFollowSegmentChange()
             }
             .task(id: accountAvatarsTaskID) {
-                for account in appState.accounts.accounts where !account.avatar.isEmpty {
-                    if let cached = ImagePipeline.cachedImageSync(urlString: account.avatar, maxPixelSize: 120)
-                        ?? ImagePipeline.cachedAnyImageSync(urlString: account.avatar) {
-                        menuAvatarsByUID[account.uid] = Self.circularMenuAvatar(cached.image)
-                    } else if let loaded = await ImagePipeline.shared.loadImage(urlString: account.avatar, maxPixelSize: 120) {
-                        guard !Task.isCancelled else { return }
-                        menuAvatarsByUID[account.uid] = Self.circularMenuAvatar(loaded.image)
-                    }
-                }
+                await self.loadMenuAvatars()
             }
             .onAppear {
                 let target = resolvedInitialTab
@@ -252,50 +348,13 @@ public struct HomeView: View {
                 }
             }
             .task(id: sessionSyncTaskID) {
-                guard appState.isSessionBootstrapped,
-                      appState.settings.onboardingCompleted,
-                      !appState.didSyncServerTabsThisLaunch else { return }
-                appState.didSyncServerTabsThisLaunch = true
-                guard let fetched = try? await API.homeTabChannels(), !fetched.isEmpty else { return }
-                var config = appState.settings.homeTabConfig
-                config.didAutoFetchServerTabs = true
-                let result = HomeTabConfiguration.mergeServerTabs(
-                    fetched,
-                    into: &config.serverTabs,
-                    hiddenIDs: &config.hiddenServerTabIDs,
-                    defaultHidden: false
-                )
-                if result.hasChanges || config != appState.settings.homeTabConfig {
-                    appState.settings.homeTabConfig = config
-                }
+                await self.syncServerTabsIfNeeded()
             }
             .task(id: homeLoadTaskID) {
-                guard appState.isSessionBootstrapped, appState.settings.onboardingCompleted else { return }
-                switch activeDisplayTab {
-                case let .builtin(tab):
-                    if tab == .follow {
-                        await followViewModel.loadInitial(segment: followViewModel.segment, appState: appState)
-                    } else {
-                        await viewModel.loadInitial(tab: tab, appState: appState)
-                    }
-                case let .server(sTab):
-                    await viewModel.loadInitialServerTab(sTab, appState: appState)
-                }
+                await self.loadActiveTabContent()
             }
             .onChange(of: appState.feedRefreshTrigger) { _ in
-                guard appState.settings.onboardingCompleted else { return }
-                Task {
-                    switch activeDisplayTab {
-                    case let .builtin(tab):
-                        if tab == .follow {
-                            await followViewModel.loadInitial(segment: followViewModel.segment, appState: appState, force: true)
-                        } else {
-                            await viewModel.loadInitial(tab: tab, appState: appState, force: true)
-                        }
-                    case let .server(sTab):
-                        await viewModel.loadInitialServerTab(sTab, appState: appState, force: true)
-                    }
-                }
+                self.refreshActiveTabContent()
             }
             .onChange(of: appState.homeDoubleTapTrigger) { _ in
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
