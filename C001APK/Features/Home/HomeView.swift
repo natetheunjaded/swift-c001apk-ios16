@@ -41,6 +41,32 @@ public struct HomeView: View {
         return entries.joined(separator: ",")
     }
 
+    @ViewBuilder
+    private var homePublishFABOverlay: some View {
+        if !appState.settings.hideHomePublishButton {
+            HomePublishFAB(fabState: fabState) {
+                openComposeOrLogin()
+            }
+            .padding(.trailing, 16)
+            .padding(.bottom, 12 + fabMissingTabInset)
+        }
+    }
+
+    private var fabMissingTabInset: CGFloat {
+        let navNotEmpty = !appState.homeNavigationPath.isEmpty
+        let tabHidden = appState.isTabBarHidden(for: .home)
+        let shouldPreserveTabInset = navNotEmpty || isHoldingTabInsetForReturn || tabHidden
+        return shouldPreserveTabInset ? max(0, lastRootBottomInset - currentSafeAreaBottom) : 0
+    }
+
+    private func openComposeOrLogin() {
+        if appState.accounts.isLoggedIn {
+            appState.composeMode = .newFeed
+        } else {
+            appState.showLoginSheet = true
+        }
+    }
+
     public var body: some View {
         let displayTabs: [HomeDisplayTab] = appState.settings.homeTabConfig.visibleDisplayTabs
         let resolvedInitialTab: HomeDisplayTab = {
@@ -106,21 +132,7 @@ public struct HomeView: View {
                 holdReleaseTask = nil
             }
             .overlay(alignment: .bottomTrailing) {
-                if !appState.settings.hideHomePublishButton {
-                    let navNotEmpty = !appState.homeNavigationPath.isEmpty
-                    let tabHidden = appState.isTabBarHidden(for: .home)
-                    let shouldPreserveTabInset = navNotEmpty || isHoldingTabInsetForReturn || tabHidden
-                    let missingTabInset = shouldPreserveTabInset ? max(0, lastRootBottomInset - currentSafeAreaBottom) : 0
-                    HomePublishFAB(fabState: fabState) {
-                        if appState.accounts.isLoggedIn {
-                            appState.composeMode = .newFeed
-                        } else {
-                            appState.showLoginSheet = true
-                        }
-                    }
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 12 + missingTabInset)
-                }
+                homePublishFABOverlay
             }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
