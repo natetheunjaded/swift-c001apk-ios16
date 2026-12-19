@@ -29,11 +29,18 @@ nonisolated func compatGlass<Content: View, S: Shape>(
         }
     } else {
         content
-            .background(tint ?? Color.clear)
-            .background(.ultraThinMaterial, in: shape)
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    if let tint {
+                        shape.fill(tint.opacity(0.24))
+                    }
+                }
+            }
             .clipShape(shape)
             .overlay {
-                shape.stroke(Color.white.opacity(interactive ? 0.20 : 0.12), lineWidth: 0.5)
+                shape.stroke(Color.primary.opacity(interactive ? 0.14 : 0.08), lineWidth: 0.5)
+                    .allowsHitTesting(false)
             }
     }
 }
@@ -74,7 +81,7 @@ struct CompatGlassContainer<Content: View>: View {
         if #available(iOS 26, *) {
             GlassEffectContainer(spacing: spacing) { content }
         } else {
-            VStack(spacing: spacing) { content }
+            Group { content }
         }
     }
 }
@@ -148,7 +155,12 @@ extension View {
             case .viewAligned: self.scrollTargetBehavior(.viewAligned)
             }
         } else {
-            self
+            switch behavior {
+            case .paging:
+                self.background(CompatPagingScrollViewEnabler())
+            case .viewAligned:
+                self
+            }
         }
     }
 }

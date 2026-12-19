@@ -97,7 +97,7 @@ public struct MediaViewerView: View {
                     .compatScrollTargetLayout()
                 }
                 .compatScrollTargetBehavior(.paging)
-                .compatScrollPosition(id: $scrolledIndex)
+                .compatScrollPosition(id: $scrolledIndex, items: Array(0..<presentation.items.count))
                 .ignoresSafeArea(.all)
                 .onChange(of: scrolledIndex) { newValue in
                     if let newValue, (0..<presentation.items.count).contains(newValue), newValue != currentIndex {

@@ -103,7 +103,7 @@ public struct FollowView: View {
 
 public struct FollowSegmentPageView: View {
     @EnvironmentObject private var appState: AppState
-    let viewModel: FollowViewModel
+    @ObservedObject var viewModel: FollowViewModel
     let seg: FollowSegment
     var isActivePage: Bool = true
     var onScrollDelta: ((CGFloat, CGFloat) -> Void)? = nil
@@ -114,7 +114,7 @@ public struct FollowSegmentPageView: View {
         isActivePage: Bool = true,
         onScrollDelta: ((CGFloat, CGFloat) -> Void)? = nil
     ) {
-        self.viewModel = viewModel
+        self._viewModel = ObservedObject(wrappedValue: viewModel)
         self.seg = seg
         self.isActivePage = isActivePage
         self.onScrollDelta = onScrollDelta

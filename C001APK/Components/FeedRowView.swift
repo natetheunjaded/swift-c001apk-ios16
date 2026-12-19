@@ -401,7 +401,7 @@ public struct FeedRowView: View {
     private func hotReplyPreview(_ reply: ReplyItem) -> some View {
         let prefix = Text("\(reply.username)：")
             .font(.system(size: 13.5 * appState.settings.fontScale, weight: .semibold))
-            .foregroundStyle(Color.primary.opacity(0.82))
+            .foregroundColor(Color.primary.opacity(0.82))
         let message = EmojiBundleStore.richEmojiText(
             reply.message,
             emojiPointSize: 16 * appState.settings.fontScale,
@@ -409,9 +409,9 @@ public struct FeedRowView: View {
             enableLinks: false
         )
         .font(.system(size: 13.5 * appState.settings.fontScale))
-        .foregroundStyle(Color.secondary)
+        .foregroundColor(Color.secondary)
 
-        return Text("\(prefix)\(message)")
+        return (prefix + message)
         .lineLimit(2)
         .padding(.horizontal, 12)
         .padding(.vertical, 9)

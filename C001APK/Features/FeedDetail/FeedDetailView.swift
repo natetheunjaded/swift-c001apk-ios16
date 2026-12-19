@@ -9,7 +9,7 @@ public struct FeedDetailView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.zoomNamespace) private var zoomNamespace
-    @State private var viewModel: FeedDetailViewModel
+    @StateObject private var viewModel: FeedDetailViewModel
     @State private var detailSeed = UUID().uuidString
     @State private var selectedReplyForThread: ReplyItem?
     @State private var pendingReplySheetAction: (@MainActor () -> Void)?
@@ -48,7 +48,7 @@ public struct FeedDetailView: View {
     public init(feedID: String, initialFeed: FeedItem? = nil, scrollToComments: Bool = false) {
         self.feedID = feedID
         self.scrollToComments = scrollToComments
-        self._viewModel = State(initialValue: FeedDetailViewModel(feedID: feedID, initialFeed: initialFeed))
+        self._viewModel = StateObject(wrappedValue: FeedDetailViewModel(feedID: feedID, initialFeed: initialFeed))
     }
 
     public var body: some View {
@@ -851,7 +851,8 @@ public struct FeedDetailView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.leading, 16)
+        .padding(.trailing, 72)
         .padding(.top, 6)
         .padding(.bottom, 2)
         .frame(maxWidth: 760)
@@ -1214,7 +1215,7 @@ public struct FeedDetailView: View {
                                 ForEach(reply.nested.prefix(3)) { sub in
                                     let prefix = Text("\(sub.username)：")
                                         .font(.system(size: 13.5 * appState.settings.fontScale, weight: .semibold))
-                                        .foregroundStyle(Color.primary.opacity(0.85))
+                                        .foregroundColor(Color.primary.opacity(0.85))
                                     let message = EmojiBundleStore.richEmojiText(
                                         sub.message,
                                         emojiPointSize: 16 * appState.settings.fontScale,
@@ -1222,9 +1223,9 @@ public struct FeedDetailView: View {
                                         enableLinks: false
                                     )
                                     .font(.system(size: 13.5 * appState.settings.fontScale))
-                                    .foregroundStyle(Color.secondary)
+                                    .foregroundColor(Color.secondary)
 
-                                    Text("\(prefix)\(message)")
+                                    (prefix + message)
                                         .lineLimit(2)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }

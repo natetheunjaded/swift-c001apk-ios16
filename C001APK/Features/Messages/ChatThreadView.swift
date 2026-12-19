@@ -502,7 +502,7 @@ public struct ChatThreadView: View {
     @Environment(\.zoomNamespace) private var zoomNamespace
     @Environment(\.colorScheme) private var colorScheme
     @State private var chatSeed = UUID().uuidString
-    @State private var viewModel: ChatThreadViewModel
+    @StateObject private var viewModel: ChatThreadViewModel
     @State private var draftText = ""
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var lastObservedTailID: String?
@@ -518,7 +518,7 @@ public struct ChatThreadView: View {
         self.peerUID = peerUID
         self.peerName = peerName
         self.peerAvatar = coolapkNormalizedURL(peerAvatar)
-        self._viewModel = State(initialValue: ChatThreadViewModel(ukey: ukey, peerUID: peerUID))
+        self._viewModel = StateObject(wrappedValue: ChatThreadViewModel(ukey: ukey, peerUID: peerUID))
     }
 
     private var visibleMessages: [ChatMessage] {

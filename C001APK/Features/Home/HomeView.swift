@@ -483,7 +483,7 @@ public struct HomeView: View {
                 .compatScrollTargetLayout()
             }
             .compatScrollTargetBehavior(.paging)
-            .compatScrollPosition(id: $scrolledDisplayTab)
+            .compatScrollPosition(id: $scrolledDisplayTab, items: displayTabs)
             .compatScrollClipDisabled()
             }
     }
@@ -1173,7 +1173,7 @@ private final class HomeFabState : ObservableObject {
 }
 
 private struct HomePublishFAB: View {
-    let fabState: HomeFabState
+    @ObservedObject var fabState: HomeFabState
     let action: () -> Void
 
     var body: some View {

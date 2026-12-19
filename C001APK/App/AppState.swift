@@ -97,6 +97,7 @@ public final class AppState : ObservableObject {
 
     private var lastCheckedPasteboardChangeCount: Int = -1
     private var lastHandledClipboardLinkKey: String = UserDefaults.standard.string(forKey: "c001apk.lastHandledClipboardLinkKey.v1") ?? ""
+    private var storeCancellables: Set<AnyCancellable> = []
 
     private static let readNotificationsDefaultsPrefix = "c001apk.readNotifications.v2"
     private static let unreadNotificationsDefaultsPrefix = "c001apk.unreadNotifications.v2"
@@ -120,6 +121,19 @@ public final class AppState : ObservableObject {
     public init() {
         self.showOnboarding = !settings.onboardingCompleted
         loadPersistedReadState()
+        bindChildStores()
+    }
+
+    private func bindChildStores() {
+        let forward: () -> Void = { [weak self] in
+            self?.objectWillChange.send()
+        }
+        accounts.objectWillChange.sink { _ in forward() }.store(in: &storeCancellables)
+        settings.objectWillChange.sink { _ in forward() }.store(in: &storeCancellables)
+        localFollow.objectWillChange.sink { _ in forward() }.store(in: &storeCancellables)
+        blacklist.objectWillChange.sink { _ in forward() }.store(in: &storeCancellables)
+        contentFilter.objectWillChange.sink { _ in forward() }.store(in: &storeCancellables)
+        historyAndFav.objectWillChange.sink { _ in forward() }.store(in: &storeCancellables)
     }
 
     // MARK: - Cross-Screen Entity Caching

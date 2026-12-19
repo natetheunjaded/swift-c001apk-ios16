@@ -1066,7 +1066,7 @@ public struct NativeVideoPlayerSheet: View {
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
-    @State private var manager = NativePiPPlayerManager.shared
+    @ObservedObject private var manager = NativePiPPlayerManager.shared
 
     public init(presentation: VideoPlayerPresentation) {
         self.presentation = presentation

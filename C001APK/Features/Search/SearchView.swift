@@ -565,14 +565,14 @@ public struct ScopedSearchView: View {
     public let context: ScopedSearchContext
 
     @EnvironmentObject private var appState: AppState
-    @State private var viewModel: ScopedSearchViewModel
+    @StateObject private var viewModel: ScopedSearchViewModel
     @State private var scrolledFilter: SearchFeedFilter? = .all
     @State private var frozenSuggestionQuery = ""
     @State private var frozenSuggestions: [String] = []
 
     public init(context: ScopedSearchContext) {
         self.context = context
-        self._viewModel = State(initialValue: ScopedSearchViewModel(context: context))
+        self._viewModel = StateObject(wrappedValue: ScopedSearchViewModel(context: context))
     }
 
     private var availableFilters: [SearchFeedFilter] {

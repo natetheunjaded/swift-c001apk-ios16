@@ -8,13 +8,23 @@ import UIKit
 
 extension View {
     // MARK: scroll 相关 (iOS 17)
-    /// `.scrollPosition(id:)` — iOS 16 无等价，降级为空操作
+    /// `.scrollPosition(id:)` — iOS 16 无 items 时降级为空操作
     @ViewBuilder
     func compatScrollPosition<ID: Hashable>(id: Binding<ID?>) -> some View {
         if #available(iOS 17, *) {
             self.scrollPosition(id: id)
         } else {
             self
+        }
+    }
+
+    /// `.scrollPosition(id:)` 带有序 items 的完整 iOS 16 分页双向同步实现
+    @ViewBuilder
+    func compatScrollPosition<ID: Hashable>(id: Binding<ID?>, items: [ID]) -> some View {
+        if #available(iOS 17, *) {
+            self.scrollPosition(id: id)
+        } else {
+            self.background(CompatPagerScrollBridge(selection: id, items: items))
         }
     }
 
@@ -39,22 +49,33 @@ extension View {
     }
 
     // MARK: 触觉反馈 (iOS 17)
-    /// `.sensoryFeedback(_:trigger:)` — iOS 16 用系统震动近似
+    /// `.sensoryFeedback(_:trigger:)` — iOS 17+ 走原生，iOS 16 用 UIFeedbackGenerator
     @ViewBuilder
     func compatSensoryFeedback<T: Equatable>(_ feedback: CompatSensoryFeedback, trigger: T) -> some View {
         if #available(iOS 17, *) {
             switch feedback {
             case .impactMedium:
-                self.compatSensoryFeedback(.impactMedium, trigger: trigger)
+                self.sensoryFeedback(.impact(weight: .medium), trigger: trigger)
             case .impactSoft:
-                self.compatSensoryFeedback(.impactSoft, trigger: trigger)
+                self.sensoryFeedback(.impact(flexibility: .soft), trigger: trigger)
             case .selection:
-                self.compatSensoryFeedback(.selection, trigger: trigger)
+                self.sensoryFeedback(.selection, trigger: trigger)
             case .success:
-                self.compatSensoryFeedback(.success, trigger: trigger)
+                self.sensoryFeedback(.success, trigger: trigger)
             }
         } else {
-            self
+            self.onChange(of: trigger) { _ in
+                switch feedback {
+                case .impactMedium:
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                case .impactSoft:
+                    UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                case .selection:
+                    UISelectionFeedbackGenerator().selectionChanged()
+                case .success:
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                }
+            }
         }
     }
 
@@ -134,9 +155,11 @@ extension View {
                 GeometryReader { geo in
                     let value = transform(geo)
                     Color.clear
-                        .onAppear { action(value) }
+                        .onAppear {
+                            DispatchQueue.main.async { action(value) }
+                        }
                         .onChange(of: value) { newValue in
-                            action(newValue)
+                            DispatchQueue.main.async { action(newValue) }
                         }
                 }
             }
@@ -223,3 +246,131 @@ extension View {
 }
 
 enum CompatDynamicRange { case high, standard }
+
+// MARK: - iOS 16 UIScrollView 分页与双向位置同步桥接
+
+@MainActor
+private func compatFindHorizontalScrollView(from view: UIView) -> UIScrollView? {
+    var cursor: UIView? = view.superview
+    while let current = cursor {
+        if let sv = current as? UIScrollView {
+            return sv
+        }
+        for sub in current.subviews {
+            if let sv = sub as? UIScrollView, sv.frame.width > 100 {
+                return sv
+            }
+        }
+        cursor = current.superview
+    }
+    return nil
+}
+
+@MainActor
+struct CompatPagingScrollViewEnabler: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let v = UIView(frame: .zero)
+        v.isUserInteractionEnabled = false
+        v.backgroundColor = .clear
+        return v
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        DispatchQueue.main.async {
+            if let sv = compatFindHorizontalScrollView(from: uiView), !sv.isPagingEnabled {
+                sv.isPagingEnabled = true
+            }
+        }
+    }
+}
+
+@MainActor
+private struct CompatPagerScrollBridge<ID: Hashable>: UIViewRepresentable {
+    @Binding var selection: ID?
+    let items: [ID]
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(selection: $selection, items: items)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let v = UIView(frame: .zero)
+        v.isUserInteractionEnabled = false
+        v.backgroundColor = .clear
+        return v
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.selection = $selection
+        context.coordinator.items = items
+        DispatchQueue.main.async {
+            context.coordinator.attachAndSync(from: uiView)
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var selection: Binding<ID?>
+        var items: [ID]
+        private weak var scrollView: UIScrollView?
+        private var offsetObs: NSKeyValueObservation?
+        private var lastAppliedSelection: ID?
+        private var didInitialAlign = false
+        private var isProgrammaticScroll = false
+
+        init(selection: Binding<ID?>, items: [ID]) {
+            self.selection = selection
+            self.items = items
+        }
+
+        func attachAndSync(from view: UIView) {
+            if scrollView == nil, let sv = compatFindHorizontalScrollView(from: view) {
+                scrollView = sv
+                sv.isPagingEnabled = true
+                offsetObs = sv.observe(\.contentOffset, options: [.new]) { [weak self] sv, _ in
+                    Task { @MainActor [weak self] in
+                        self?.handleOffsetChange(in: sv)
+                    }
+                }
+            }
+            guard let sv = scrollView else { return }
+            if !sv.isPagingEnabled { sv.isPagingEnabled = true }
+
+            let pageWidth = sv.bounds.width
+            guard pageWidth > 1, !items.isEmpty else { return }
+            let target = selection.wrappedValue
+            if target != lastAppliedSelection || !didInitialAlign {
+                lastAppliedSelection = target
+                if let target, let idx = items.firstIndex(of: target) {
+                    let targetX = CGFloat(idx) * pageWidth
+                    if sv.contentSize.width >= targetX + pageWidth - 2 {
+                        let animated = didInitialAlign
+                        didInitialAlign = true
+                        if abs(sv.contentOffset.x - targetX) > 2 {
+                            isProgrammaticScroll = true
+                            sv.setContentOffset(CGPoint(x: targetX, y: sv.contentOffset.y), animated: animated)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.35 : 0.05)) { [weak self] in
+                                self?.isProgrammaticScroll = false
+                            }
+                        }
+                    }
+                } else {
+                    didInitialAlign = true
+                }
+            }
+        }
+
+        private func handleOffsetChange(in sv: UIScrollView) {
+            guard !isProgrammaticScroll, didInitialAlign else { return }
+            let pageWidth = sv.bounds.width
+            guard pageWidth > 1, !items.isEmpty else { return }
+            let rawPage = Int(round(sv.contentOffset.x / pageWidth))
+            let clamped = max(0, min(items.count - 1, rawPage))
+            let newID = items[clamped]
+            if selection.wrappedValue != newID {
+                lastAppliedSelection = newID
+                selection.wrappedValue = newID
+            }
+        }
+    }
+}
