@@ -334,11 +334,22 @@ public struct MediaActionsContextMenu: View {
         let isNativeHEIF = (sourceType == UTType.heic.identifier || sourceType == UTType.heif.identifier)
         let auxDataPairs = copyGainMapAuxiliaryData(from: source)
 
-        let hdrCI = CIImage(data: photoData, options: [.applyOrientationProperty: true, .expandToHDR: true])
+        let hdrCI: CIImage?
+        if #available(iOS 17.0, *) {
+            hdrCI = CIImage(data: photoData, options: [.applyOrientationProperty: true, .expandToHDR: true])
+        } else {
+            hdrCI = nil
+        }
         let baseCI = CIImage(data: photoData, options: [.applyOrientationProperty: true])
+        let hasHDRHeadroom: Bool
+        if #available(iOS 18.0, *) {
+            hasHDRHeadroom = (hdrCI?.contentHeadroom ?? 1.0) > 1.0
+        } else {
+            hasHDRHeadroom = false
+        }
         let isHDR = !auxDataPairs.isEmpty
             || dataDeclaresHDRGainMap(photoData)
-            || ((hdrCI?.contentHeadroom ?? 1.0) > 1.0)
+            || hasHDRHeadroom
 
         // Preserve native HEIC/HEIF containers losslessly with Gain Map retention first.
         if isNativeHEIF,
@@ -357,7 +368,8 @@ public struct MediaActionsContextMenu: View {
 
         // Convert JPEG Ultra HDR / ISO Gain Map / cross-format HDR images into a native Apple HDR Gain Map HEIC
         // so PHAssetCreationRequest preserves both the Live Photo pairing identifier and HDR headroom.
-        if isHDR,
+        if #available(iOS 18.0, *),
+           isHDR,
            let baseCI,
            let hdrCI,
            hdrCI.contentHeadroom > 1.0,
@@ -396,10 +408,11 @@ public struct MediaActionsContextMenu: View {
     }
 
     nonisolated private static func copyGainMapAuxiliaryData(from source: CGImageSource) -> [(CFString, CFDictionary)] {
-        [
-            kCGImageAuxiliaryDataTypeHDRGainMap,
-            kCGImageAuxiliaryDataTypeISOGainMap
-        ].compactMap { auxType in
+        var auxTypes: [CFString] = [kCGImageAuxiliaryDataTypeHDRGainMap]
+        if #available(iOS 18.0, *) {
+            auxTypes.append(kCGImageAuxiliaryDataTypeISOGainMap)
+        }
+        return auxTypes.compactMap { auxType in
             guard let auxInfo = CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, auxType) else {
                 return nil
             }
@@ -460,6 +473,7 @@ public struct MediaActionsContextMenu: View {
         return nil
     }
 
+    @available(iOS 18.0, *)
     nonisolated private static func writeCoreImageHDRHEIC(
         baseCI: CIImage,
         hdrCI: CIImage,
