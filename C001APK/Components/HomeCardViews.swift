@@ -104,6 +104,7 @@ public struct HomeRowRenderer: View {
     }
 
     private func shouldShowFeed(_ feed: FeedItem) -> Bool {
+        if appState.deletedFeedIDs.contains(feed.id) { return false }
         if appState.blacklist.isUserBlocked(feed.uid) { return false }
         let blockedTopics = appState.blacklist.blockedTopicSet
         if !blockedTopics.isEmpty && !blockedTopics.isDisjoint(with: Set(feed.topicTags)) {

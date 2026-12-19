@@ -138,7 +138,7 @@ public final class HomeFeedViewModel : ObservableObject {
         do {
             let loaded = try await API.linkFeed(link: tab.url, page: 1)
             guard expectedSession == appState.sessionVersion else { return }
-            withAnimation(.smooth(duration: 0.24)) {
+            withAnimation(.easeInOut(duration: 0.24)) {
                 serverRowsByID[tab.id] = loaded
             }
             pageByServerTabID[tab.id] = 1
@@ -286,7 +286,7 @@ public final class HomeFeedViewModel : ObservableObject {
                     pageByTab[tab] = page
                 }
             } else {
-                withAnimation(.smooth(duration: 0.24)) {
+                withAnimation(.easeInOut(duration: 0.24)) {
                     rowsByTab[tab] = loaded
                 }
                 hasMoreByTab[tab] = !loaded.isEmpty

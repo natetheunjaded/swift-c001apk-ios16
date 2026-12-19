@@ -66,9 +66,9 @@ private struct WebLoginRepresentable: UIViewRepresentable {
                     get: function() {
                         return {
                             brands: [
-                                { brand: 'Android WebView', version: '117' },
-                                { brand: 'Not;A=Brand', version: '8' },
-                                { brand: 'Chromium', version: '117' }
+                                { brand: 'Android WebView', version: '131' },
+                                { brand: 'Not;A=Brand', version: '24' },
+                                { brand: 'Chromium', version: '131' }
                             ],
                             mobile: true,
                             platform: 'Android',
@@ -76,7 +76,7 @@ private struct WebLoginRepresentable: UIViewRepresentable {
                                 return Promise.resolve({
                                     platform: 'Android',
                                     model: '\(params.deviceModel)',
-                                    uaFullVersion: '117.0.0.0'
+                                    uaFullVersion: '131.0.0.0'
                                 });
                             }
                         };
@@ -122,7 +122,7 @@ private struct WebLoginRepresentable: UIViewRepresentable {
                 var request = URLRequest(url: url)
                 request.setValue(CoolapkToken.packageName, forHTTPHeaderField: "X-Requested-With")
                 request.setValue(params.userAgent, forHTTPHeaderField: "User-Agent")
-                request.setValue("\"Android WebView\";v=\"117\", \"Not;A=Brand\";v=\"8\", \"Chromium\";v=\"117\"", forHTTPHeaderField: "sec-ch-ua")
+                request.setValue("\"Android WebView\";v=\"131\", \"Not;A=Brand\";v=\"24\", \"Chromium\";v=\"131\"", forHTTPHeaderField: "sec-ch-ua")
                 request.setValue("?1", forHTTPHeaderField: "sec-ch-ua-mobile")
                 request.setValue("\"Android\"", forHTTPHeaderField: "sec-ch-ua-platform")
                 web.load(request)

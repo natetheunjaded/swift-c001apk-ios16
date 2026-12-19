@@ -260,7 +260,7 @@ public final class MessagesViewModel : ObservableObject {
                     hasMoreBySegment[targetSegment] = !unique.isEmpty
                     preheatThreadMedia(unique, from: -1)
                 } else {
-                    withAnimation(.smooth(duration: 0.24)) {
+                    withAnimation(.easeInOut(duration: 0.24)) {
                         threads = items
                     }
                     hasMoreBySegment[targetSegment] = !items.isEmpty
@@ -299,7 +299,7 @@ public final class MessagesViewModel : ObservableObject {
                     hasMoreBySegment[targetSegment] = !unique.isEmpty
                     preheatNotificationMedia(unique, from: -1)
                 } else {
-                    withAnimation(.smooth(duration: 0.24)) {
+                    withAnimation(.easeInOut(duration: 0.24)) {
                         notificationsBySegment[targetSegment] = items
                     }
                     hasMoreBySegment[targetSegment] = !items.isEmpty

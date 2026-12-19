@@ -20,6 +20,8 @@ public struct FeedRowView: View {
     @State private var isLiking = false
     @State private var isOnScreen = true
     @State private var measuredHeight: CGFloat = 0
+    @State private var showDeleteConfirmation = false
+    @State private var isDeletingFeed = false
 
     public init(
         feed: FeedItem,
@@ -109,6 +111,12 @@ public struct FeedRowView: View {
         .onTapGesture {
             openFeedDetail()
         }
+        .confirmationDialog("确定删除这条动态吗？", isPresented: $showDeleteConfirmation, titleVisibility: .visible) {
+            Button("删除", role: .destructive) {
+                Task { await deleteOwnFeed() }
+            }
+            Button("取消", role: .cancel) {}
+        }
         .onChange(of: feed.isLiked) { newValue in
             isLiked = newValue
         }
@@ -145,6 +153,19 @@ public struct FeedRowView: View {
                 initial: targetID == feed.id ? feed : nil,
                 transitionID: "feed-\(transitionSeed)"
             ))
+        }
+    }
+
+    private func deleteOwnFeed() async {
+        guard !isDeletingFeed, !feed.id.isEmpty else { return }
+        isDeletingFeed = true
+        defer { isDeletingFeed = false }
+        do {
+            try await API.deleteFeed(id: feed.id)
+            appState.markFeedDeleted(id: feed.id)
+            appState.showToast("已删除动态")
+        } catch {
+            await appState.handleAPIError(error)
         }
     }
 
@@ -257,7 +278,14 @@ public struct FeedRowView: View {
                     Label("复制正文", systemImage: "doc.on.doc")
                 }
 
-                if !feed.uid.isEmpty {
+                if !feed.uid.isEmpty && feed.uid == appState.accounts.activeUID {
+                    Divider()
+                    Button(role: .destructive) {
+                        showDeleteConfirmation = true
+                    } label: {
+                        Label("删除动态", systemImage: "trash")
+                    }
+                } else if !feed.uid.isEmpty {
                     Divider()
                     Button(role: .destructive) {
                         appState.blacklist.toggleUser(feed.uid)

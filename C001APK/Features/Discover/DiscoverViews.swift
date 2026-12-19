@@ -187,26 +187,32 @@ public struct TopicDetailView: View {
                                     .padding(.top, 8)
                             }
                         } tabStrip: {
-                            if activeTabs.count > 1 {
-                                FloatingTabStrip(
-                                    items: activeTabs,
-                                    selection: selectedTabItem,
-                                    titleProvider: \.title,
-                                    onSelect: { option in
-                                        pagerAligner.clear()
-                                        activeTabID = option.id
-                                    },
-                                    onReselect: { option in
-                                        withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
-                                            proxy.scrollTo("topic-top-\(option.id)", anchor: .top)
-                                        }
-                                    }
-                                )
-                            }
+                            EmptyView()
                         }
                     }
                 }
             }
+            .bottomCategoryWheel(
+                items: activeTabs,
+                selection: selectedTabItem,
+                titleProvider: \.title,
+                isEdgeMinimized: headerScroll.isWheelEdgeMinimized,
+                onSelect: { option in
+                    pagerAligner.clear()
+                    activeTabID = option.id
+                },
+                onReselect: { option in
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                        proxy.scrollTo("topic-top-\(option.id)", anchor: .top)
+                    }
+                },
+                onExpandFromEdge: {
+                    headerScroll.expandWheel()
+                },
+                onMinimizeToEdge: {
+                    headerScroll.minimizeWheel()
+                }
+            )
             .c001PageBackground()
             .navigationTitle(topic?.title.isEmpty == false ? TopicItem.cleanTitle(topic!.title) : TopicItem.cleanTitle(tag))
             .navigationBarTitleDisplayMode(.inline)
@@ -303,13 +309,11 @@ public struct TopicDetailView: View {
                         activeTabID = initialTab.id
                         scrolledTabID = initialTab.id
                         pagerAligner.expectInitialTab(initialTab.id, firstTabID: resolvedTabs.first?.id)
-                        headerScroll.activateInitialTab(initialTab.id)
+                        headerScroll.activateInitialTab(initialTab.id, replacingPlaceholder: true)
                     } else {
-                        headerScroll.activateInitialTab(activeTabID)
+                        headerScroll.activateInitialTab(activeTabID, replacingPlaceholder: true)
                     }
                     didResolveTopicMetadata = true
-                } else {
-                    headerScroll.activateInitialTab(activeTabID)
                 }
             }
             .task(id: tag) {
@@ -317,7 +321,7 @@ public struct TopicDetailView: View {
                     topic = cached
                 }
                 guard !hasInitialized || topic == nil else {
-                    headerScroll.activateInitialTab(activeTabID)
+                    headerScroll.activateInitialTab(activeTabID, replacingPlaceholder: true)
                     return
                 }
                 var loadedTopic = try? await API.topicDetail(tag: tag)
@@ -339,7 +343,7 @@ public struct TopicDetailView: View {
                     pagerAligner.expectInitialTab(initialTab.id, firstTabID: resolvedTabs.first?.id)
                     activeTabID = initialTab.id
                     scrolledTabID = initialTab.id
-                    headerScroll.activateInitialTab(initialTab.id)
+                    headerScroll.activateInitialTab(initialTab.id, replacingPlaceholder: true)
                 }
                 didResolveTopicMetadata = true
                 if let initialTab {
@@ -467,8 +471,7 @@ public struct TopicDetailView: View {
         let hasFailed = failedTabs.contains(tabItem.id)
         let isCurrentTab = (tabItem.id == selectedTabItem.id)
 
-        let hasStrip = activeTabs.count > 1
-        let topInsetHeight = headerScroll.topSpacerHeight(hasHeader: true, hasStrip: hasStrip)
+        let topInsetHeight = headerScroll.topSpacerHeight(hasHeader: true, hasStrip: false)
 
         return ScrollView {
             VStack(spacing: 0) {
@@ -520,6 +523,10 @@ public struct TopicDetailView: View {
                     .frame(width: 0, height: 0)
                     .allowsHitTesting(false)
             }
+        }
+        .compatScrollEdgeEffectStyleSoftTop()
+        .compatOnVerticalScrollMetrics { _, metrics in
+            headerScroll.recordScrollMetrics(metrics, for: tabItem.id)
         }
         .task(id: "\(tabItem.id)-\(isCurrentTab)-\(didResolveTopicMetadata)") {
             guard isCurrentTab,
@@ -629,7 +636,7 @@ public struct TopicDetailView: View {
                     selectedSortIDByTab[tabItem.id] = matched.id
                 }
             }
-            withAnimation(.smooth(duration: 0.24)) {
+            withAnimation(.easeInOut(duration: 0.24)) {
                 rowsByTab[tabItem.id] = extracted.filteredRows
                 loadedTabs.insert(tabItem.id)
             }
@@ -803,11 +810,7 @@ public struct ProductDetailView: View {
     }
 
     private func preferredInitialTabID(from choices: [ChoiceChip]) -> String? {
-        let saved = appState.pageTabSelections["product-\(productID)"]
-        if let saved, choices.contains(where: { $0.id == saved }) {
-            return saved
-        }
-        return choices.first(where: {
+        choices.first(where: {
             !isConfigTab(id: $0.id, title: $0.title) && ($0.title.contains("讨论") || $0.id == "all_product_feeds")
         })?.id
             ?? choices.first(where: { !isConfigTab(id: $0.id, title: $0.title) })?.id
@@ -928,26 +931,32 @@ public struct ProductDetailView: View {
                                 .padding(.top, 8)
                             }
                         } tabStrip: {
-                            if !activeChips.isEmpty {
-                                FloatingTabStrip(
-                                    items: activeChips,
-                                    selection: selectedChip,
-                                    titleProvider: \.title,
-                                    onSelect: { chip in
-                                        pagerAligner.clear()
-                                        activeTabID = chip.id
-                                    },
-                                    onReselect: { chip in
-                                        withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
-                                            proxy.scrollTo("product-top-\(chip.id)", anchor: .top)
-                                        }
-                                    }
-                                )
-                            }
+                            EmptyView()
                         }
                     }
                 }
             }
+            .bottomCategoryWheel(
+                items: activeChips,
+                selection: selectedChip,
+                titleProvider: \.title,
+                isEdgeMinimized: headerScroll.isWheelEdgeMinimized,
+                onSelect: { chip in
+                    pagerAligner.clear()
+                    activeTabID = chip.id
+                },
+                onReselect: { chip in
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                        proxy.scrollTo("product-top-\(chip.id)", anchor: .top)
+                    }
+                },
+                onExpandFromEdge: {
+                    headerScroll.expandWheel()
+                },
+                onMinimizeToEdge: {
+                    headerScroll.minimizeWheel()
+                }
+            )
             .c001PageBackground()
             .navigationTitle(product?.title.isEmpty == false ? product!.title : (initialTitle ?? ""))
             .navigationBarTitleDisplayMode(.inline)
@@ -1029,7 +1038,6 @@ public struct ProductDetailView: View {
                 }
             }
             .onChange(of: activeTabID) { newValue in
-                appState.pageTabSelections["product-\(productID)"] = newValue
                 headerScroll.switchToTab(newValue)
                 failedTabs.remove(newValue)
                 if scrolledTabID != newValue, pagerAligner.pendingTabID == nil {
@@ -1050,13 +1058,11 @@ public struct ProductDetailView: View {
                         activeTabID = initialID
                         scrolledTabID = initialID
                         pagerAligner.expectInitialTab(initialID, firstTabID: choices.first?.id)
-                        headerScroll.activateInitialTab(initialID)
+                        headerScroll.activateInitialTab(initialID, replacingPlaceholder: true)
                     } else {
-                        headerScroll.activateInitialTab(activeTabID)
+                        headerScroll.activateInitialTab(activeTabID, replacingPlaceholder: true)
                     }
                     didResolveProductTabs = true
-                } else {
-                    headerScroll.activateInitialTab(activeTabID)
                 }
             }
             .task(id: productID) {
@@ -1065,7 +1071,7 @@ public struct ProductDetailView: View {
                     if !cached.tabs.isEmpty { apiTabs = cached.tabs }
                 }
                 guard !hasInitialized || product == nil else {
-                    headerScroll.activateInitialTab(activeTabID)
+                    headerScroll.activateInitialTab(activeTabID, replacingPlaceholder: true)
                     return
                 }
                 hasInitialized = true
@@ -1090,8 +1096,7 @@ public struct ProductDetailView: View {
         let isSpecsTab = isConfigTab(id: chip.id, title: chip.title)
         let isCurrentTab = (chip.id == selectedChip.id)
 
-        let hasStrip = !activeChips.isEmpty
-        let topInsetHeight = headerScroll.topSpacerHeight(hasHeader: true, hasStrip: hasStrip)
+        let topInsetHeight = headerScroll.topSpacerHeight(hasHeader: true, hasStrip: false)
 
         return ScrollView {
             VStack(spacing: 0) {
@@ -1105,6 +1110,14 @@ public struct ProductDetailView: View {
                         ProgressView()
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 48)
+                            .task(id: "\(chip.id)-\(isCurrentTab)-\(didResolveProductTabs)-\(isLoadingTab)") {
+                                guard isCurrentTab,
+                                      didResolveProductTabs,
+                                      !loadedTabs.contains(chip.id),
+                                      !loadingTabs.contains(chip.id),
+                                      !failedTabs.contains(chip.id) else { return }
+                                Task { await reloadFeeds(for: chip.id, force: false) }
+                            }
                     } else if hasFailed && rows.isEmpty {
                         CompatContentUnavailableViewBuilder {
                             Label("加载失败", systemImage: "exclamationmark.triangle")
@@ -1137,6 +1150,10 @@ public struct ProductDetailView: View {
                     .frame(width: 0, height: 0)
                     .allowsHitTesting(false)
             }
+        }
+        .compatScrollEdgeEffectStyleSoftTop()
+        .compatOnVerticalScrollMetrics { _, metrics in
+            headerScroll.recordScrollMetrics(metrics, for: chip.id)
         }
         .task(id: "\(chip.id)-\(isCurrentTab)-\(didResolveProductTabs)") {
             guard isCurrentTab,
@@ -1428,7 +1445,7 @@ public struct ProductDetailView: View {
             appState.cacheProductDetail(fetched)
             detail = appState.cachedProductDetail(id: fetched.id) ?? fetched
         }
-        withAnimation(.smooth(duration: 0.24)) {
+        withAnimation(.easeInOut(duration: 0.24)) {
             if let detail {
                 product = detail
             }
@@ -1449,14 +1466,20 @@ public struct ProductDetailView: View {
             }
         }
         let resolved = resolvedChoices(from: apiTabs)
-        if let targetID = preferredInitialTabID(from: resolved) {
-            pagerAligner.expectInitialTab(targetID, firstTabID: resolved.first?.id)
-            activeTabID = targetID
-            scrolledTabID = targetID
+        let targetID = preferredInitialTabID(from: resolved)
+        if let targetID {
+            let needsAlign = !didResolveProductTabs || activeTabID != targetID
+            if needsAlign {
+                pagerAligner.expectInitialTab(targetID, firstTabID: resolved.first?.id)
+                activeTabID = targetID
+                scrolledTabID = targetID
+            }
         }
         didResolveProductTabs = true
-        headerScroll.activateInitialTab(activeTabID)
-        await reloadFeeds(for: activeTabID, force: true)
+        headerScroll.activateInitialTab(activeTabID, replacingPlaceholder: true)
+        if !loadedTabs.contains(activeTabID) && !loadingTabs.contains(activeTabID) {
+            await reloadFeeds(for: activeTabID, force: false)
+        }
     }
 
     private func touchProductTab(_ id: String) {
@@ -1538,7 +1561,7 @@ public struct ProductDetailView: View {
                     selectedSortIDByTab[tabID] = matched.id
                 }
             }
-            withAnimation(.smooth(duration: 0.24)) {
+            withAnimation(.easeInOut(duration: 0.24)) {
                 rowsByTab[tabID] = extracted.filteredRows
                 loadedTabs.insert(tabID)
             }
@@ -1904,7 +1927,7 @@ public struct AppDetailView: View {
         }
         let targetCommentID = (loadedApp?.id.isEmpty == false && loadedApp?.id != "0") ? loadedApp!.id : effectiveCommentAppID
         let loadedComments = (try? await API.appComments(id: targetCommentID, page: 1, listType: sortMode)) ?? []
-        withAnimation(.smooth(duration: 0.24)) {
+        withAnimation(.easeInOut(duration: 0.24)) {
             if let loadedApp { app = loadedApp }
             comments = loadedComments
         }
@@ -2159,7 +2182,7 @@ public struct DyhDetailView: View {
             appState.cacheDyhDetail(fetched)
             loadedDyh = appState.cachedDyhDetail(id: fetched.id) ?? fetched
         }
-        withAnimation(.smooth(duration: 0.24)) {
+        withAnimation(.easeInOut(duration: 0.24)) {
             if let loadedDyh { dyh = loadedDyh }
             rows = loadedRows
         }
@@ -2464,7 +2487,7 @@ public struct CollectionDetailView: View {
         let fallbackColor = CollectionCoverView.fallbackTint(hasCloud: hasCloudFolder)
 
         let hasHeader = !isLocalOnlyRoute || collection != nil || hasLocalFolder
-        let topInsetHeight = headerScroll.topSpacerHeight(hasHeader: hasHeader, hasStrip: true)
+        let topInsetHeight = headerScroll.topSpacerHeight(hasHeader: hasHeader, hasStrip: false)
 
         let colTabs = activeTabs
         let activeColIdx = colTabs.firstIndex(where: { $0.id == selectedTabID }) ?? 0
@@ -2561,16 +2584,18 @@ public struct CollectionDetailView: View {
                                             ForEach(Array(tabRows.enumerated()), id: \.element.id) { idx, row in
                                                 Group {
                                                     if case let .feed(feed) = row {
-                                                        let alsoInLocal = localMap[feed.id] != nil || appState.historyAndFav.isLocallyFavorited(id: feed.id)
-                                                        FeedRowView(
-                                                            feed: feed,
-                                                            originBadgeIsCloud: true,
-                                                            showBothOriginBadges: alsoInLocal,
-                                                            contextDeleteTitle: alsoInLocal ? "取消本机收藏" : nil,
-                                                            onContextDelete: alsoInLocal ? {
-                                                                appState.historyAndFav.removeFavorite(id: feed.id)
-                                                            } : nil
-                                                        )
+                                                        if !appState.deletedFeedIDs.contains(feed.id) {
+                                                            let alsoInLocal = localMap[feed.id] != nil || appState.historyAndFav.isLocallyFavorited(id: feed.id)
+                                                            FeedRowView(
+                                                                feed: feed,
+                                                                originBadgeIsCloud: true,
+                                                                showBothOriginBadges: alsoInLocal,
+                                                                contextDeleteTitle: alsoInLocal ? "取消本机收藏" : nil,
+                                                                onContextDelete: alsoInLocal ? {
+                                                                    appState.historyAndFav.removeFavorite(id: feed.id)
+                                                                } : nil
+                                                            )
+                                                        }
                                                     } else {
                                                         HomeRowRenderer(row: row)
                                                     }
@@ -2592,6 +2617,10 @@ public struct CollectionDetailView: View {
                                         .frame(width: 0, height: 0)
                                         .allowsHitTesting(false)
                                 }
+                            }
+                            .compatScrollEdgeEffectStyleSoftTop()
+                            .compatOnVerticalScrollMetrics { _, metrics in
+                                headerScroll.recordScrollMetrics(metrics, for: tab.id)
                             }
                             .refreshable {
                                 if isAllTab {
@@ -2699,19 +2728,27 @@ public struct CollectionDetailView: View {
                         .padding(.top, 8)
                     }
                                 } tabStrip: {
-                    FloatingTabStrip(
-                        items: activeTabs,
-                        selection: selectedTabItem,
-                        titleProvider: \.title,
-                        onSelect: { selectedTabID = $0.id },
-                        onReselect: { current in
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
-                                proxy.scrollTo("col-top-\(current.id)", anchor: .top)
-                            }
-                        }
-                    )
+                    EmptyView()
                 }
             }
+            .bottomCategoryWheel(
+                items: activeTabs,
+                selection: selectedTabItem,
+                titleProvider: \.title,
+                isEdgeMinimized: headerScroll.isWheelEdgeMinimized,
+                onSelect: { selectedTabID = $0.id },
+                onReselect: { current in
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                        proxy.scrollTo("col-top-\(current.id)", anchor: .top)
+                    }
+                },
+                onExpandFromEdge: {
+                    headerScroll.expandWheel()
+                },
+                onMinimizeToEdge: {
+                    headerScroll.minimizeWheel()
+                }
+            )
             .onChange(of: scrolledTabID) { next in
                 if let next, next != selectedTabID {
                     selectedTabID = next
@@ -2981,7 +3018,7 @@ public struct CollectionDetailView: View {
         pageByTab[targetTab.id] = 1
         let fetched = (try? await API.linkFeed(link: tabURL, page: 1)) ?? []
         let clean = Self.stripCategoryBars(from: fetched)
-        withAnimation(.smooth(duration: 0.24)) {
+        withAnimation(.easeInOut(duration: 0.24)) {
             rowsByTab[targetTab.id] = clean
         }
         hasMoreByTab[targetTab.id] = !clean.isEmpty
@@ -3562,6 +3599,14 @@ public struct PageFeedView: View {
                         }
                         .compatScrollTargetBehavior(.paging)
                         .compatScrollPosition(id: $scrolledTabID)
+                        .onAppear {
+                            if !selectedTabID.isEmpty {
+                                var tx = Transaction(animation: nil)
+                                tx.disablesAnimations = true
+                                withTransaction(tx) {
+                                    horizontalProxy.scrollTo(selectedTabID, anchor: .leading)
+                                }
+                            }
                         }
                 }
             }
@@ -3684,6 +3729,15 @@ public struct PageFeedView: View {
             if ((!hasLoaded && !hasFailed) || isLoadingTab) && rows.isEmpty {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .task(id: "\(tabID)-\(isCurrentTab)-\(didResolveInitialLayout)-\(isLoadingTab)") {
+                        guard !subTabs.isEmpty,
+                              isCurrentTab,
+                              didResolveInitialLayout,
+                              !loadedTabs.contains(tabID),
+                              !loadingTabs.contains(tabID),
+                              !failedTabs.contains(tabID) else { return }
+                        await loadSubTab(tabID: tabID, url: tabURL, force: false)
+                    }
             } else if hasFailed && rows.isEmpty {
                 CompatContentUnavailableViewBuilder {
                     Label("加载失败", systemImage: "exclamationmark.triangle")

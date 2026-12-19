@@ -65,6 +65,7 @@ public final class AppState : ObservableObject {
     @Published public var followDoubleTapTrigger: Int = 0
     @Published public var swipeDoubleTapTrigger: Int = 0
     @Published public var feedRefreshTrigger: Int = 0
+    @Published public var deletedFeedIDs: Set<String> = []
     @Published public var pageTabSelections: [String: String] = [:] {
         didSet {
             if pageTabSelections.count > 120 {
@@ -167,6 +168,13 @@ public final class AppState : ObservableObject {
         cachedFeedDetails.removeValue(forKey: id)
         cachedFeedOrder.removeAll { $0 == id }
         verifiedDetailIDs.remove(id)
+    }
+
+    public func markFeedDeleted(id: String) {
+        guard !id.isEmpty else { return }
+        deletedFeedIDs.insert(id)
+        invalidateFeedDetailCache(id: id)
+        feedRefreshTrigger += 1
     }
 
     public func cachedUserProfile(uid: String) -> UserProfile? {
@@ -1017,6 +1025,11 @@ public final class AppState : ObservableObject {
             isInitialBootstrap: true
         )
         isSessionBootstrapped = true
+        if settings.autoAcquireSzlmOnLaunch,
+           settings.protocolParameters.szlmID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           settings.szlmNextAllowedAt == nil {
+            _ = try? await settings.acquireSzlmID()
+        }
         await refreshLoginAndBadge()
     }
 
@@ -1053,14 +1066,14 @@ public final class AppState : ObservableObject {
             if let newBadge = try? await badgeTask {
                 applyServerBadge(newBadge)
             }
-        } catch APIError.expired, APIError.unauthorized {
+        } catch APIError.expired {
             await accounts.expireCurrent()
             currentUserProfile = nil
             badge = NotificationBadge()
             notifyAccountSessionChanged()
             showToast("登录状态已过期，请重新登录")
         } catch {
-            // Keep existing cached session on transient offline startup or captcha challenge.
+            // Keep existing cached session on transient offline startup, risk-control unauthorized hiccup, or captcha challenge.
         }
     }
 

@@ -509,7 +509,8 @@ public struct ChatThreadView: View {
     @State private var isLoadingOlderKeepAnchor = false
     @State private var loadedImageSizes: [String: CGSize] = [:]
     @State private var showEmojiPanel = false
-    @FocusState private var isComposerFocused: Bool
+    @State private var isComposerFocused = false
+    @State private var composerEditorController = RichEmojiTextEditorController()
 
     private let bottomAnchorID = "chat-bottom-anchor"
 
@@ -601,6 +602,7 @@ public struct ChatThreadView: View {
             .onTapGesture {
                 if isComposerFocused {
                     isComposerFocused = false
+                    composerEditorController.resignFocus()
                 }
                 if showEmojiPanel {
                     showEmojiPanel = false
@@ -1042,19 +1044,33 @@ public struct ChatThreadView: View {
                 .accessibilityLabel("选择表情")
                 .popover(isPresented: $showEmojiPanel, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
                     EmojiPickerView(width: 316, height: 276) { name in
-                        draftText += name
+                        composerEditorController.insert(name)
                     }
                     .compatPresentationCompactAdaptationPopover()
                 }
 
-                TextField("发私信…", text: $draftText, axis: .vertical)
-                    .font(.body)
-                    .lineLimit(1...5)
-                    .focused($isComposerFocused)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .frame(minHeight: 44)
-                    .compatGlassShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                RichEmojiTextEditor(
+                    "发私信…",
+                    text: $draftText,
+                    isFocused: $isComposerFocused,
+                    controller: composerEditorController,
+                    textStyle: .body,
+                    minLines: 1,
+                    maxLines: 5
+                )
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .frame(minHeight: 44)
+                .compatGlassShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .onTapGesture {
+                    composerEditorController.focus()
+                }
+                .onChange(of: isComposerFocused) { focused in
+                    if focused && showEmojiPanel {
+                        showEmojiPanel = false
+                    }
+                }
 
                 Button {
                     let text = draftText

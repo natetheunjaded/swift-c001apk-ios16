@@ -958,8 +958,68 @@ public struct FeedItem: Identifiable, Hashable, Sendable, Codable {
         return lower == "goodslist" || lower == "feedgoods" || !goodsListItems.isEmpty || !goodsListTitle.isEmpty
     }
 
+    public var hasInterleavedArticleContent: Bool {
+        guard !articleParts.isEmpty else { return false }
+        let hasTextPart = articleParts.contains { part in
+            (part.type == "text" || part.type == "title")
+                && (!part.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    || !part.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        let hasImagePart = articleParts.contains { $0.type == "image" && !$0.url.isEmpty }
+        guard hasTextPart || !cover.isEmpty else { return false }
+        if !cover.isEmpty && hasImagePart { return true }
+
+        var seenImage = false
+        for part in articleParts {
+            if part.type == "image" && !part.url.isEmpty {
+                if !part.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return true
+                }
+                seenImage = true
+            } else if seenImage && (part.type == "text" || part.type == "title" || part.type == "shareUrl") {
+                let body = part.message.trimmingCharacters(in: .whitespacesAndNewlines)
+                let head = part.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !body.isEmpty || !head.isEmpty || !part.url.isEmpty {
+                    return true
+                }
+            }
+        }
+        let nonEmptyTextSegments = articleParts.filter {
+            ($0.type == "text" || $0.type == "title")
+                && (!partIsEmpty($0))
+        }.count
+        return nonEmptyTextSegments >= 2 && hasImagePart
+    }
+
+    private func partIsEmpty(_ part: FeedArticlePart) -> Bool {
+        part.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && part.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    public var resolvedNonInterleavedBodyMessage: String {
+        if !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return message
+        }
+        return articleParts
+            .compactMap { part -> String? in
+                guard part.type == "text" || part.type == "title" else { return nil }
+                let text = part.message.isEmpty ? part.title : part.message
+                return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+            }
+            .joined(separator: "\n")
+    }
+
+    public var resolvedNonInterleavedMediaItems: [FeedMedia] {
+        if !mediaItems.isEmpty {
+            return mediaItems
+        }
+        return articleParts.compactMap { part in
+            guard part.type == "image", !part.url.isEmpty else { return nil }
+            return FeedMedia(sourceUrl: part.url, contentId: id, contentType: .feed)
+        }
+    }
+
     public var needsDetailRefresh: Bool {
-        if kind == .feedArticle && articleParts.isEmpty { return true }
         if kind == .vote && vote == nil { return true }
         if (feedType.lowercased() == "goodslist" || feedType.lowercased() == "feedgoods") && goodsListItems.isEmpty { return true }
         if isTruncated || message.contains("查看更多") { return true }
@@ -1175,7 +1235,6 @@ public struct FeedItem: Identifiable, Hashable, Sendable, Codable {
         isTruncated = json.is_truncated.bool
             || json.issummary.int > 0
             || json.message.string.contains("查看更多")
-            || (isArticle && outputArray.isEmpty)
 
         isLiked = json.userAction.like.int > 0
         isFavorited = json.userAction.favorite.int > 0 || json.userAction.collect.int > 0

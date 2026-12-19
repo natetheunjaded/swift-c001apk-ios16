@@ -22,7 +22,8 @@ public struct ReplyThreadSheet: View {
     @State private var inlineReplyTarget: ReplyItem?
     @State private var inlineReplyText = ""
     @State private var isSendingInlineReply = false
-    @FocusState private var isInlineReplyFocused: Bool
+    @State private var isInlineReplyFocused = false
+    @State private var inlineReplyEditorController = RichEmojiTextEditorController()
     @State private var sheetDetent: PresentationDetent = .medium
     @State private var composerTask: Task<Void, Never>?
     @State private var isDismissingForNavigation = false
@@ -208,6 +209,7 @@ public struct ReplyThreadSheet: View {
         composerTask?.cancel()
         composerTask = nil
         isInlineReplyFocused = false
+        inlineReplyEditorController.resignFocus()
         withAnimation(.easeOut(duration: 0.18)) {
             inlineReplyTarget = nil
             inlineReplyText = ""
@@ -258,13 +260,22 @@ public struct ReplyThreadSheet: View {
             }
 
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("写下回复…", text: $inlineReplyText, axis: .vertical)
-                    .font(.subheadline)
-                    .lineLimit(1...5)
-                    .focused($isInlineReplyFocused)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                RichEmojiTextEditor(
+                    "写下回复…",
+                    text: $inlineReplyText,
+                    isFocused: $isInlineReplyFocused,
+                    controller: inlineReplyEditorController,
+                    textStyle: .subheadline,
+                    minLines: 1,
+                    maxLines: 5
+                )
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .onTapGesture {
+                    inlineReplyEditorController.focus()
+                }
 
                 Button {
                     Task { await sendInlineReply(to: target) }
@@ -426,10 +437,47 @@ public struct ReplyThreadSheet: View {
         .padding(14)
         .c001CardStyle(cornerRadius: 20)
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contextMenu {
+            Button {
+                UIPasteboard.general.string = FeedHTMLParser.plainText(reply.message)
+                appState.showToast("已复制评论")
+            } label: {
+                Label("复制评论", systemImage: "doc.on.doc")
+            }
+            if !reply.uid.isEmpty && reply.uid == appState.accounts.activeUID {
+                Button(role: .destructive) {
+                    Task { await deleteReply(reply, isRoot: isRoot) }
+                } label: {
+                    Label("删除评论", systemImage: "trash")
+                }
+            }
+        }
         .onTapGesture {
             if !isRoot {
                 openReplyComposer(for: reply)
             }
+        }
+    }
+
+    private func deleteReply(_ target: ReplyItem, isRoot: Bool) async {
+        do {
+            try await API.deleteReply(id: target.id)
+            if isRoot {
+                appState.feedRefreshTrigger += 1
+                appState.showToast("已删除评论")
+                dismiss()
+            } else {
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
+                    items.removeAll { $0.id == target.id }
+                    rootItem.replyNum = max(0, rootItem.replyNum - 1)
+                    rootItem.nested.removeAll { $0.id == target.id }
+                }
+                onRootReplyUpdated?(rootItem)
+                appState.showToast("已删除评论")
+            }
+        } catch {
+            _ = await appState.handleAPIError(error)
         }
     }
 
@@ -488,7 +536,7 @@ public struct ReplyThreadSheet: View {
             if !loaded.isEmpty {
                 ImagePipeline.shared.preheatReplies(loaded, from: -1)
             }
-            withAnimation(.smooth(duration: 0.22)) {
+            withAnimation(.easeInOut(duration: 0.22)) {
                 items = loaded
             }
             hasMore = !items.isEmpty

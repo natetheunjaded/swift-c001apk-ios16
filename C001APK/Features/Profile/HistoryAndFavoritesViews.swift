@@ -167,7 +167,9 @@ public struct HistoryListView: View {
                                     ForEach(Array(mergedCloudRows.enumerated()), id: \.element.id) { idx, row in
                                         Group {
                                             if case let .feed(feed) = row {
-                                                FeedRowView(feed: feed, originBadgeIsCloud: true)
+                                                if !appState.deletedFeedIDs.contains(feed.id) {
+                                                    FeedRowView(feed: feed, originBadgeIsCloud: true)
+                                                }
                                             } else {
                                                 HomeRowRenderer(row: row)
                                             }

@@ -364,6 +364,19 @@ public enum RichTextToken: Hashable, Sendable {
 
 /// Platform-independent HTML parser for Coolapk dynamic/comment messages.
 public enum FeedHTMLParser: Sendable {
+    public static let knownParenEmojiTokens: Set<String> = [
+        "(OK)", "(cos滑稽)", "(haha)", "(sofa)", "(what)", "(三道杠)", "(不高兴)", "(乖)", "(传统滑稽)", "(你懂的)",
+        "(便便)", "(冷)", "(勉强)", "(受虐滑稽)", "(吃瓜)", "(吐)", "(吐舌)", "(呀咩爹)", "(呵呵)", "(呼~)",
+        "(咦)", "(哈哈)", "(哼)", "(啊)", "(喝酒)", "(喷)", "(嘿嘿嘿)", "(噗)", "(困成狗)", "(墨镜滑稽)",
+        "(大拇指)", "(太开心)", "(太阳)", "(委屈)", "(小乖)", "(小嘴滑稽)", "(小红脸)", "(开心)", "(弱)", "(彩虹)",
+        "(微微一笑)", "(心碎)", "(怒)", "(惊哭)", "(惊讶)", "(懒得理)", "(托腮)", "(挖鼻)", "(捂嘴笑)", "(摊手)",
+        "(斗鸡眼滑稽)", "(星星月亮)", "(暗中观察)", "(柯基暗中观察)", "(欢呼)", "(汗)", "(泪)", "(流汗滑稽)", "(滑稽)", "(滑稽炸)",
+        "(灯泡)", "(爱心)", "(犀利)", "(狂汗)", "(玫瑰)", "(疑问)", "(真棒)", "(睡觉)", "(礼物)", "(稽滑)",
+        "(突然兴奋)", "(笑尿)", "(笑眼)", "(紧张)", "(红领巾)", "(纸巾)", "(胜利)", "(花心)", "(茶杯)", "(药丸)",
+        "(蛋糕)", "(蜡烛)", "(鄙视)", "(酷)", "(酸爽)", "(钱)", "(钱币)", "(阴险)", "(音乐)", "(香蕉)",
+        "(黑头瞪眼)", "(黑头高兴)", "(黑线)"
+    ]
+
     public static func tokenize(_ html: String) -> [RichTextToken] {
         var tokens: [RichTextToken] = []
         var boldDepth = 0
@@ -375,13 +388,28 @@ public enum FeedHTMLParser: Sendable {
         func appendText(_ raw: String) {
             let decoded = decodeEntities(raw)
             guard !decoded.isEmpty else { return }
-            tokens.append(.text(
-                decoded,
-                bold: boldDepth > 0,
-                italic: italicDepth > 0,
-                strike: strikeDepth > 0,
-                link: linkURL
-            ))
+            let bold = boldDepth > 0
+            let italic = italicDepth > 0
+            let strike = strikeDepth > 0
+            if let last = tokens.last,
+               case let .text(prev, pBold, pItalic, pStrike, pLink) = last,
+               pBold == bold, pItalic == italic, pStrike == strike, pLink == linkURL {
+                tokens[tokens.count - 1] = .text(
+                    prev + decoded,
+                    bold: bold,
+                    italic: italic,
+                    strike: strike,
+                    link: linkURL
+                )
+            } else {
+                tokens.append(.text(
+                    decoded,
+                    bold: bold,
+                    italic: italic,
+                    strike: strike,
+                    link: linkURL
+                ))
+            }
         }
 
         while index < html.endIndex {
@@ -417,8 +445,20 @@ public enum FeedHTMLParser: Sendable {
                 }
             }
 
+            if ch == "(" {
+                if let close = html[index...].firstIndex(of: ")"),
+                   html.distance(from: index, to: close) <= 20 {
+                    let name = String(html[index...close])
+                    if knownParenEmojiTokens.contains(name) {
+                        tokens.append(.emoji(name: name))
+                        index = html.index(after: close)
+                        continue
+                    }
+                }
+            }
+
             var end = html.index(after: index)
-            while end < html.endIndex, html[end] != "<", html[end] != "[" {
+            while end < html.endIndex, html[end] != "<", html[end] != "[", html[end] != "(" {
                 end = html.index(after: end)
             }
             appendText(String(html[index..<end]))

@@ -105,15 +105,15 @@ public struct EngagementListView: View {
             switch mode {
             case let .likes(feedID):
                 let loaded = try await API.likeList(feedID: feedID, page: 1)
-                withAnimation(.smooth(duration: 0.22)) { users = loaded }
+                withAnimation(.easeInOut(duration: 0.22)) { users = loaded }
                 hasMore = !users.isEmpty
             case let .forwards(feedID):
                 let loaded = try await API.forwardList(feedID: feedID, page: 1)
-                withAnimation(.smooth(duration: 0.22)) { rows = loaded }
+                withAnimation(.easeInOut(duration: 0.22)) { rows = loaded }
                 hasMore = !rows.isEmpty
             case let .history(feedID):
                 let loaded = try await API.changeHistory(feedID: feedID)
-                withAnimation(.smooth(duration: 0.22)) { rows = loaded }
+                withAnimation(.easeInOut(duration: 0.22)) { rows = loaded }
                 hasMore = false
             }
         } catch {

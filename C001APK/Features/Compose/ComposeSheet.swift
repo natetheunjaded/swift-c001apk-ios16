@@ -66,7 +66,8 @@ public struct ComposeSheet: View {
     @State private var showMentionUserPopover = false
     @State private var showMentionTopicPopover = false
     @State private var keyboardOverlapHeight: CGFloat = 0
-    @FocusState private var isInputFocused: Bool
+    @State private var isInputFocused = false
+    @State private var editorController = RichEmojiTextEditorController()
 
     public init(mode: ComposeMode, onDismiss: (() -> Void)? = nil) {
         self.mode = mode
@@ -78,6 +79,7 @@ public struct ComposeSheet: View {
         showMentionUserPopover = false
         showMentionTopicPopover = false
         isInputFocused = false
+        editorController.resignFocus()
         resignComposeKeyboardImmediately()
         if let onDismiss {
             onDismiss()
@@ -281,16 +283,25 @@ public struct ComposeSheet: View {
         let textLineRange: ClosedRange<Int> = isQuickReply ? (4...7) : (hasSubTabRow ? (3...6) : (5...10))
 
         return VStack(spacing: 12) {
-            TextField(placeholderText, text: $viewModel.text, axis: .vertical)
-                .font(.body)
-                .lineLimit(textLineRange)
-                .focused($isInputFocused)
-                .padding(12)
-                .frame(minHeight: textMinHeight, alignment: .topLeading)
-                .background(
-                    Color(.secondarySystemGroupedBackground).opacity(0.68),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                )
+            RichEmojiTextEditor(
+                placeholderText,
+                text: $viewModel.text,
+                isFocused: $isInputFocused,
+                controller: editorController,
+                textStyle: .body,
+                minLines: textLineRange.lowerBound,
+                maxLines: textLineRange.upperBound
+            )
+            .padding(12)
+            .frame(minHeight: textMinHeight, alignment: .topLeading)
+            .background(
+                Color(.secondarySystemGroupedBackground).opacity(0.68),
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .onTapGesture {
+                editorController.focus()
+            }
 
             if !viewModel.pickedImages.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -416,7 +427,7 @@ public struct ComposeSheet: View {
                 .accessibilityLabel("选择表情")
                 .popover(isPresented: $showEmojiPanel, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
                     EmojiPickerView(width: 316, height: 276) { name in
-                        viewModel.text += name
+                        editorController.insert(name)
                     }
                     .compatPresentationCompactAdaptationPopover()
                 }
@@ -438,7 +449,7 @@ public struct ComposeSheet: View {
                 .accessibilityLabel("提及用户")
                 .popover(isPresented: $showMentionUserPopover, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
                     ComposeMentionPickerPopover(kind: .user) { insertion in
-                        viewModel.text += insertion
+                        editorController.insert(insertion)
                         showMentionUserPopover = false
                     }
                     .compatPresentationCompactAdaptationPopover()
@@ -461,7 +472,7 @@ public struct ComposeSheet: View {
                 .accessibilityLabel("插入话题")
                 .popover(isPresented: $showMentionTopicPopover, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
                     ComposeMentionPickerPopover(kind: .topic) { insertion in
-                        viewModel.text += insertion
+                        editorController.insert(insertion)
                         showMentionTopicPopover = false
                     }
                     .compatPresentationCompactAdaptationPopover()

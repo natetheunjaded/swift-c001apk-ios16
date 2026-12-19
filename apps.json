@@ -17,11 +17,19 @@
       "iconURL": "https://gh-proxy.org/https://raw.githubusercontent.com/AsrielXuwu/swift-c001apk/main/C001APK/Resources/Assets.xcassets/AppIcon.appiconset/icon.png",
       "tintColor": "#0FC060",
       "category": "social",
-      "version": "1.2.2",
-      "versionDate": "2026-11-29T00:00:00Z",
-      "size": 0,
-      "downloadURL": "https://gh-proxy.org/https://github.com/AsrielXuwu/swift-c001apk/releases/download/v1.2.2/Swift-C001APK-v1.2.2-unsigned.ipa",
+      "version": "2.5.2",
+      "versionDate": "2026-12-12T09:51:25Z",
+      "size": 10450528,
+      "downloadURL": "https://gh-proxy.org/https://github.com/AsrielXuwu/swift-c001apk/releases/download/v2.5.2/Swift-C001APK-v2.5.2-unsigned.ipa",
       "versions": [
+        {
+          "version": "2.5.2",
+          "date": "2026-12-12T09:51:25Z",
+          "localizedDescription": "Swift C001APK v2.5.2",
+          "downloadURL": "https://gh-proxy.org/https://github.com/AsrielXuwu/swift-c001apk/releases/download/v2.5.2/Swift-C001APK-v2.5.2-unsigned.ipa",
+          "size": 10450528,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "1.2.2",
           "date": "2026-11-29T00:00:00Z",

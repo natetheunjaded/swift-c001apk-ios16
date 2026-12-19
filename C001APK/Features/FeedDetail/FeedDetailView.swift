@@ -22,6 +22,7 @@ public struct FeedDetailView: View {
     @State private var showCollapsedNavToolbar = false
     @State private var scrollToTopTrigger = 0
     @State private var didScrollToInitialComments = false
+    @State private var showDeleteFeedConfirmation = false
 
     private enum EngagementSelection: Identifiable {
         case likes(String)
@@ -52,48 +53,10 @@ public struct FeedDetailView: View {
     }
 
     public var body: some View {
-        Group {
-            if let feed = viewModel.feed {
-                if let match = appState.contentFilter.match(feed: feed), !viewModel.temporarilyRevealedFilter {
-                    ContentFilterGateView(
-                        reason: match.reason,
-                        onRevealTemporarily: {
-                            viewModel.temporarilyRevealedFilter = true
-                        },
-                        onAllowAuthor: feed.uid.isEmpty ? nil : {
-                            appState.contentFilter.allowAuthor(feed.uid)
-                            appState.showToast("已始终允许该作者")
-                        }
-                    )
-                } else {
-                    detailScroll(feed)
-                }
-            } else if viewModel.isLoadingFeed {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if viewModel.isDeletedOrUnavailable {
-                CompatContentUnavailableViewBuilder {
-                    Label("动态已被删除或不存在", systemImage: "doc.text.magnifyingglass")
-                } description: {
-                    Text(viewModel.errorMessage ?? "原动态可能已被作者删除或无法访问")
-                } actions: {
-                    Button("返回") { dismiss() }
-                        .buttonStyle(.borderedProminent)
-                }
-            } else {
-                CompatContentUnavailableViewBuilder {
-                    Label("加载失败", systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text(viewModel.errorMessage ?? "无法读取动态内容")
-                } actions: {
-                    Button("重试") { Task { await viewModel.loadAll(appState: appState, forceRefreshDetail: true) } }
-                        .buttonStyle(.borderedProminent)
-                }
-            }
-        }
-        .navigationTitle(viewModel.feed.map { $0.username.isEmpty ? "匿名酷友" : $0.username } ?? "")
-        .navigationBarTitleDisplayMode(.inline)
-        .c001PageBackground()
+        mainContent
+            .navigationTitle(viewModel.feed.map { $0.username.isEmpty ? "匿名酷友" : $0.username } ?? "")
+            .navigationBarTitleDisplayMode(.inline)
+            .c001PageBackground()
         .toolbar {
             if let feed = viewModel.feed {
                 if showCollapsedNavToolbar {
@@ -124,61 +87,7 @@ public struct FeedDetailView: View {
                     if isExporting {
                         ProgressView()
                     } else {
-                        Menu {
-                            Button {
-                                Task { await startExport(feed: feed, format: .markdown) }
-                            } label: {
-                                Label("保存为 Markdown", systemImage: "doc.text")
-                            }
-                            Button {
-                                Task { await startExport(feed: feed, format: .html) }
-                            } label: {
-                                Label("保存为离线 HTML", systemImage: "safari")
-                            }
-                            Divider()
-                            Button {
-                                let targetID = feed.effectiveFeedID
-                                if feed.isDeleted || targetID.isEmpty {
-                                    appState.showToast("该动态已被删除或不存在")
-                                } else {
-                                    appState.copyLinkToPasteboard("https://www.coolapk.com/feed/\(targetID)", toastMessage: "已复制动态链接")
-                                }
-                            } label: {
-                                Label("复制链接", systemImage: "link")
-                            }
-                            Button {
-                                engagementMode = .likes(feed.id)
-                            } label: {
-                                Label("点赞的人", systemImage: "hand.thumbsup")
-                            }
-                            Button {
-                                engagementMode = .forwards(feed.id)
-                            } label: {
-                                Label("转发列表", systemImage: "arrowshape.turn.up.right")
-                            }
-                            if feed.changeCount > 0 || feed.isModified {
-                                Button {
-                                    engagementMode = .history(feed.id)
-                                } label: {
-                                    Label("编辑记录", systemImage: "clock.arrow.circlepath")
-                                }
-                            }
-                            if feed.uid == appState.accounts.activeUID {
-                                Divider()
-                                Button(role: .destructive) {
-                                    Task {
-                                        if await viewModel.deleteFeed(appState: appState) {
-                                            dismiss()
-                                        }
-                                    }
-                                } label: {
-                                    Label("删除动态", systemImage: "trash")
-                                }
-                            }
-                        } label: {
-                            Label("更多操作", systemImage: "ellipsis")
-                        }
-                        .accessibilityLabel("更多操作")
+                        toolbarMoreMenu(feed)
                     }
                 }
             }
@@ -197,6 +106,11 @@ public struct FeedDetailView: View {
                 onRootReplyUpdated: { updatedRoot in
                     if let idx = viewModel.replies.firstIndex(where: { $0.id == updatedRoot.id }) {
                         viewModel.replies[idx] = updatedRoot
+                    }
+                    if let topIdx = viewModel.feed?.topReplyRows.firstIndex(where: { $0.id == updatedRoot.id }) {
+                        var synced = updatedRoot
+                        synced.isTop = true
+                        viewModel.feed?.topReplyRows[topIdx] = synced
                     }
                 },
                 onRequestDismissAndRun: { action in
@@ -233,12 +147,122 @@ public struct FeedDetailView: View {
         } message: {
             Text((pendingExport?.warnings ?? []).joined(separator: "\n"))
         }
+        .confirmationDialog("确定删除这条动态吗？", isPresented: $showDeleteFeedConfirmation, titleVisibility: .visible) {
+            Button("删除", role: .destructive) {
+                Task {
+                    if await viewModel.deleteFeed(appState: appState) {
+                        dismiss()
+                    }
+                }
+            }
+            Button("取消", role: .cancel) {}
+        }
         .task(id: feedID) {
             await viewModel.loadAll(appState: appState)
         }
         .onChange(of: appState.feedRefreshTrigger) { _ in
-            Task { await viewModel.loadAll(appState: appState, forceRefreshDetail: true) }
+            handleFeedRefreshTrigger()
         }
+    }
+
+    @ViewBuilder
+    private var mainContent: some View {
+        if let feed = viewModel.feed {
+            if let match = appState.contentFilter.match(feed: feed), !viewModel.temporarilyRevealedFilter {
+                ContentFilterGateView(
+                    reason: match.reason,
+                    onRevealTemporarily: {
+                        viewModel.temporarilyRevealedFilter = true
+                    },
+                    onAllowAuthor: feed.uid.isEmpty ? nil : {
+                        appState.contentFilter.allowAuthor(feed.uid)
+                        appState.showToast("已始终允许该作者")
+                    }
+                )
+            } else {
+                detailScroll(feed)
+            }
+        } else if viewModel.isLoadingFeed {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if viewModel.isDeletedOrUnavailable {
+            CompatContentUnavailableViewBuilder {
+                Label("动态已被删除或不存在", systemImage: "doc.text.magnifyingglass")
+            } description: {
+                Text(viewModel.errorMessage ?? "原动态可能已被作者删除或无法访问")
+            } actions: {
+                Button("返回") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+            }
+        } else {
+            CompatContentUnavailableViewBuilder {
+                Label("加载失败", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(viewModel.errorMessage ?? "无法读取动态内容")
+            } actions: {
+                Button("重试") { Task { await viewModel.loadAll(appState: appState, forceRefreshDetail: true) } }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private func handleFeedRefreshTrigger() {
+        guard !appState.deletedFeedIDs.contains(feedID) else { return }
+        Task { await viewModel.loadAll(appState: appState, forceRefreshDetail: true) }
+    }
+
+    private func toolbarMoreMenu(_ feed: FeedItem) -> some View {
+        Menu {
+            Button {
+                Task { await startExport(feed: feed, format: .markdown) }
+            } label: {
+                Label("保存为 Markdown", systemImage: "doc.text")
+            }
+            Button {
+                Task { await startExport(feed: feed, format: .html) }
+            } label: {
+                Label("保存为离线 HTML", systemImage: "safari")
+            }
+            Divider()
+            Button {
+                let targetID = feed.effectiveFeedID
+                if feed.isDeleted || targetID.isEmpty {
+                    appState.showToast("该动态已被删除或不存在")
+                } else {
+                    appState.copyLinkToPasteboard("https://www.coolapk.com/feed/\(targetID)", toastMessage: "已复制动态链接")
+                }
+            } label: {
+                Label("复制链接", systemImage: "link")
+            }
+            Button {
+                engagementMode = .likes(feed.id)
+            } label: {
+                Label("点赞的人", systemImage: "hand.thumbsup")
+            }
+            Button {
+                engagementMode = .forwards(feed.id)
+            } label: {
+                Label("转发列表", systemImage: "arrowshape.turn.up.right")
+            }
+            if feed.changeCount > 0 || feed.isModified {
+                Button {
+                    engagementMode = .history(feed.id)
+                } label: {
+                    Label("编辑记录", systemImage: "clock.arrow.circlepath")
+                }
+            }
+            if !feed.uid.isEmpty && feed.uid == appState.accounts.activeUID {
+                Divider()
+                Button(role: .destructive) {
+                    showDeleteFeedConfirmation = true
+                } label: {
+                    Label("删除动态", systemImage: "trash")
+                }
+            }
+        } label: {
+            Label("更多操作", systemImage: "ellipsis")
+        }
+        .accessibilityLabel("更多操作")
     }
 
     private func detailScroll(_ feed: FeedItem) -> some View {
@@ -266,13 +290,15 @@ public struct FeedDetailView: View {
                             FeedRatingCardView(info: ratingInfo, style: .detail)
                         }
 
-                        if !feed.articleParts.isEmpty {
+                        if feed.hasInterleavedArticleContent {
                             articleContent(feed)
                         } else {
+                            let displayBody = feed.resolvedNonInterleavedBodyMessage
+                            let displayMedia = feed.resolvedNonInterleavedMediaItems
                             VStack(alignment: .leading, spacing: 12) {
-                                if !feed.message.isEmpty {
+                                if !displayBody.isEmpty {
                                     RichTextView(
-                                        html: feed.message,
+                                        html: displayBody,
                                         fontSize: 16 * appState.settings.fontScale,
                                         showEmoji: appState.settings.showEmoji,
                                         onLinkTap: { link in
@@ -284,12 +310,8 @@ public struct FeedDetailView: View {
                                 if let videoInfo = feed.videoInfo {
                                     FeedVideoCardView(video: videoInfo)
                                 }
-                                if !feed.mediaItems.isEmpty {
-                                    if feed.kind == .feedArticle {
-                                        expandedArticleImages(feed)
-                                    } else {
-                                        MediaGridView(items: feed.mediaItems)
-                                    }
+                                if !displayMedia.isEmpty {
+                                    MediaGridView(items: displayMedia)
                                 }
                             }
                         }
@@ -628,24 +650,6 @@ public struct FeedDetailView: View {
     }
 
     @ViewBuilder
-    private func expandedArticleImages(_ feed: FeedItem) -> some View {
-        ForEach(Array(feed.mediaItems.enumerated()), id: \.offset) { idx, media in
-            let itemPrefix = "article-media-\(detailSeed)"
-            FeedArticleImageView(
-                media: media,
-                sourceID: "\(itemPrefix)-\(idx)",
-                defaultRatio: 1.5,
-                minRatio: 0.22,
-                maxRatio: 3.4,
-                onTap: {
-                    appState.openMedia(feed.mediaItems, at: idx, sourcePrefix: itemPrefix)
-                },
-                onShareFile: { articleShareImageURL = $0 }
-            )
-        }
-    }
-
-    @ViewBuilder
     private func articleContent(_ feed: FeedItem) -> some View {
         if !feed.cover.isEmpty {
             let coverPrefix = "cover-\(detailSeed)"
@@ -861,10 +865,7 @@ public struct FeedDetailView: View {
 
     @ViewBuilder
     private func repliesSection(_ feed: FeedItem) -> some View {
-        let visibleReplies = viewModel.replies.filter { reply in
-            reply.hasVisibleContent && !appState.blacklist.isUserBlocked(reply.uid) && appState.contentFilter.match(reply: reply) == nil
-        }
-
+        let visibleReplies = orderedVisibleReplies(for: feed)
         let coinOnlyReplies = appState.settings.foldCoinReplies
             ? visibleReplies.filter { !$0.isTop && FeedHTMLParser.isCoinOnlyReply(message: $0.message, pics: $0.pics) }
             : []
@@ -891,22 +892,7 @@ public struct FeedDetailView: View {
         }
 
         if viewModel.repliesDeferred && visibleReplies.isEmpty {
-            CompatContentUnavailableViewBuilder {
-                Label("暂未加载评论", systemImage: "shield.lefthalf.filled")
-            } description: {
-                Text("尚未获取数盟设备标识，为避免自动弹出人机验证，已暂缓自动拉取评论。")
-            } actions: {
-                Button("加载评论") {
-                    Task { await viewModel.loadDeferredReplies(appState: appState) }
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            .padding(.vertical, 20)
-            .frame(maxWidth: 760)
-            .frame(maxWidth: .infinity)
-            .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
+            deferredRepliesNotice
         } else if viewModel.isLoadingReplies && visibleReplies.isEmpty {
             ProgressView()
                 .frame(maxWidth: .infinity)
@@ -972,6 +958,9 @@ public struct FeedDetailView: View {
                         }
                     }
             }
+            if viewModel.repliesDeferred && viewModel.replies.isEmpty {
+                deferredRepliesNotice
+            }
             if viewModel.isLoadingMoreReplies {
                 ProgressView()
                     .frame(maxWidth: .infinity)
@@ -981,6 +970,25 @@ public struct FeedDetailView: View {
                     .listRowBackground(Color.clear)
             }
         }
+    }
+
+    private var deferredRepliesNotice: some View {
+        CompatContentUnavailableViewBuilder {
+            Label("暂未加载评论", systemImage: "shield.lefthalf.filled")
+        } description: {
+            Text("尚未获取数盟设备标识，为避免自动弹出人机验证，已暂缓自动拉取评论。")
+        } actions: {
+            Button("加载评论") {
+                Task { await viewModel.loadDeferredReplies(appState: appState) }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding(.vertical, 20)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
     }
 
     @ViewBuilder
@@ -1189,61 +1197,17 @@ public struct FeedDetailView: View {
                     RichTextView(
                         html: reply.message,
                         fontSize: 15 * appState.settings.fontScale,
-                        showEmoji: appState.settings.showEmoji,
-                        isSelectableText: false,
-                        onLinkTap: { link in
-                            appState.openRawLink(link)
-                        },
-                        onCardTap: {
-                            if appState.accounts.isLoggedIn {
-                                appState.composeMode = .replyToComment(targetID: reply.id, replyToName: reply.username)
-                            } else {
-                                appState.showLoginSheet = true
-                            }
-                        }
-                    )
+                        showEmoji: appState.settings.showEmoji
+                    ) { link in
+                        appState.openRawLink(link)
+                    }
 
                     if !reply.mediaItems.isEmpty {
                         MediaGridView(items: reply.mediaItems)
                     }
 
                     if !reply.nested.isEmpty || reply.replyNum > 0 {
-                        Button {
-                            selectedReplyForThread = reply
-                        } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                ForEach(reply.nested.prefix(3)) { sub in
-                                    let prefix = Text("\(sub.username)：")
-                                        .font(.system(size: 13.5 * appState.settings.fontScale, weight: .semibold))
-                                        .foregroundColor(Color.primary.opacity(0.85))
-                                    let message = EmojiBundleStore.richEmojiText(
-                                        sub.message,
-                                        emojiPointSize: 16 * appState.settings.fontScale,
-                                        showEmoji: appState.settings.showEmoji,
-                                        enableLinks: false
-                                    )
-                                    .font(.system(size: 13.5 * appState.settings.fontScale))
-                                    .foregroundColor(Color.secondary)
-
-                                    (prefix + message)
-                                        .lineLimit(2)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                if reply.replyNum > reply.nested.count || reply.replyNum > 0 {
-                                    HStack(spacing: 4) {
-                                        Text("查看全部 \(reply.replyNum) 条回复")
-                                        Image(systemName: "chevron.right")
-                                            .font(.caption2)
-                                    }
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(Color.accentColor)
-                                }
-                            }
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .c001NestedSurface(cornerRadius: 16)
-                        }
-                        .buttonStyle(.plain)
+                        nestedRepliesPreview(reply)
                     }
 
                     let meta = [Formatting.relativeTime(reply.dateline, fallback: reply.datelineText), reply.ipLocation]
@@ -1267,34 +1231,126 @@ public struct FeedDetailView: View {
                 }
             }
             .contextMenu {
-                Button {
-                    UIPasteboard.general.string = FeedHTMLParser.plainText(reply.message)
-                    appState.showToast("已复制评论")
-                } label: {
-                    Label("复制评论", systemImage: "doc.on.doc")
-                }
-                if feed.uid == appState.accounts.activeUID {
-                    Button {
-                        Task { await viewModel.togglePinReply(reply, appState: appState) }
-                    } label: {
-                        Label(reply.isTop ? "取消置顶" : "置顶评论", systemImage: reply.isTop ? "pin.slash" : "pin")
-                    }
-                }
-                if reply.uid == appState.accounts.activeUID {
-                    Button(role: .destructive) {
-                        Task { await viewModel.deleteReply(reply, appState: appState) }
-                    } label: {
-                        Label("删除评论", systemImage: "trash")
-                    }
-                }
+                replyContextMenu(reply, feed: feed)
             }
         }
         .padding(.horizontal, 12)
     }
 
+    @ViewBuilder
+    private func replyContextMenu(_ reply: ReplyItem, feed: FeedItem) -> some View {
+        Button {
+            UIPasteboard.general.string = FeedHTMLParser.plainText(reply.message)
+            appState.showToast("已复制评论")
+        } label: {
+            Label("复制评论", systemImage: "doc.on.doc")
+        }
+        if !feed.uid.isEmpty && feed.uid == appState.accounts.activeUID {
+            Button {
+                Task { await viewModel.togglePinReply(reply, appState: appState) }
+            } label: {
+                Label(reply.isTop ? "取消置顶" : "置顶评论", systemImage: reply.isTop ? "pin.slash" : "pin")
+            }
+        }
+        if !reply.uid.isEmpty && reply.uid == appState.accounts.activeUID {
+            Button(role: .destructive) {
+                Task { await viewModel.deleteReply(reply, appState: appState) }
+            } label: {
+                Label("删除评论", systemImage: "trash")
+            }
+        }
+    }
+
+    private func nestedRepliesPreview(_ reply: ReplyItem) -> some View {
+        Button {
+            selectedReplyForThread = reply
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(reply.nested.prefix(3)) { sub in
+                    let prefix: Text = Text("\(sub.username)：")
+                        .font(.system(size: 13.5 * appState.settings.fontScale, weight: .semibold))
+                        .foregroundColor(Color.primary.opacity(0.85))
+                    let message: Text = EmojiBundleStore.richEmojiText(
+                        sub.message,
+                        emojiPointSize: 16 * appState.settings.fontScale,
+                        showEmoji: appState.settings.showEmoji,
+                        enableLinks: false
+                    )
+                    .font(.system(size: 13.5 * appState.settings.fontScale))
+                    .foregroundColor(Color.secondary)
+
+                    (prefix + message)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if reply.replyNum > reply.nested.count || reply.replyNum > 0 {
+                    HStack(spacing: 4) {
+                        Text("查看全部 \(reply.replyNum) 条回复")
+                        Image(systemName: "chevron.right")
+                            .font(.caption2)
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .c001NestedSurface(cornerRadius: 16)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func orderedVisibleReplies(for feed: FeedItem) -> [ReplyItem] {
+        let passesFilter: (ReplyItem) -> Bool = { reply in
+            reply.hasVisibleContent
+                && !appState.blacklist.isUserBlocked(reply.uid)
+                && appState.contentFilter.match(reply: reply) == nil
+                && (!viewModel.authorOnly || reply.uid == feed.uid || reply.isAuthor)
+        }
+
+        let pinnedIDSet = Set(feed.topReplyRows.map(\.id))
+        let filteredReplies = viewModel.replies.filter(passesFilter).map { item -> ReplyItem in
+            guard pinnedIDSet.contains(item.id), !item.isTop else { return item }
+            var copy = item
+            copy.isTop = true
+            return copy
+        }
+
+        guard viewModel.sortMode == .lastUpdateDesc else {
+            return filteredReplies
+        }
+
+        let replyByID = Dictionary(filteredReplies.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var pinnedReplies: [ReplyItem] = []
+        var seenPinnedIDs: Set<String> = []
+
+        for topReply in feed.topReplyRows where passesFilter(topReply) {
+            if seenPinnedIDs.insert(topReply.id).inserted {
+                if var synced = replyByID[topReply.id] {
+                    synced.isTop = true
+                    pinnedReplies.append(synced)
+                } else {
+                    var pinned = topReply
+                    pinned.isTop = true
+                    pinnedReplies.append(pinned)
+                }
+            }
+        }
+
+        for reply in filteredReplies where reply.isTop {
+            if seenPinnedIDs.insert(reply.id).inserted {
+                pinnedReplies.append(reply)
+            }
+        }
+
+        let remainingReplies = filteredReplies.filter { !seenPinnedIDs.contains($0.id) }
+        return pinnedReplies + remainingReplies
+    }
+
     private func badgeLabel(_ text: String, color: Color) -> some View {
         Text(text)
             .font(.caption2.weight(.semibold))
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(color.opacity(0.14), in: Capsule())

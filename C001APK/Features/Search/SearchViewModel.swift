@@ -237,12 +237,12 @@ public final class SearchViewModel : ObservableObject {
                 if append {
                     var seen = Set(dyhResults.map(\.id))
                     let unique = parsed.filter { seen.insert($0.id).inserted }
-                    withAnimation(.smooth(duration: 0.24)) {
+                    withAnimation(.easeInOut(duration: 0.24)) {
                         dyhResults.append(contentsOf: unique)
                     }
                     hasMoreByCategory[targetCategory] = !unique.isEmpty
                 } else {
-                    withAnimation(.smooth(duration: 0.24)) {
+                    withAnimation(.easeInOut(duration: 0.24)) {
                         dyhResults = parsed
                     }
                     hasMoreByCategory[targetCategory] = !parsed.isEmpty
@@ -254,12 +254,12 @@ public final class SearchViewModel : ObservableObject {
                     let existing = rowsByCategory[targetCategory] ?? []
                     var seen = Set(existing.map(\.id))
                     let unique = parsed.filter { seen.insert($0.id).inserted }
-                    withAnimation(.smooth(duration: 0.24)) {
+                    withAnimation(.easeInOut(duration: 0.24)) {
                         rowsByCategory[targetCategory] = existing + unique
                     }
                     hasMoreByCategory[targetCategory] = !unique.isEmpty
                 } else {
-                    withAnimation(.smooth(duration: 0.24)) {
+                    withAnimation(.easeInOut(duration: 0.24)) {
                         rowsByCategory[targetCategory] = parsed
                     }
                     hasMoreByCategory[targetCategory] = !parsed.isEmpty
@@ -432,12 +432,12 @@ public final class ScopedSearchViewModel : ObservableObject {
                 let existing = rowsByFilter[targetFilter] ?? []
                 var seen = Set(existing.map(\.id))
                 let unique = parsed.filter { seen.insert($0.id).inserted }
-                withAnimation(.smooth(duration: 0.24)) {
+                withAnimation(.easeInOut(duration: 0.24)) {
                     rowsByFilter[targetFilter] = existing + unique
                 }
                 hasMoreByFilter[targetFilter] = !unique.isEmpty
             } else {
-                withAnimation(.smooth(duration: 0.24)) {
+                withAnimation(.easeInOut(duration: 0.24)) {
                     rowsByFilter[targetFilter] = parsed
                 }
                 hasMoreByFilter[targetFilter] = !parsed.isEmpty

@@ -374,3 +374,33 @@ private struct CompatPagerScrollBridge<ID: Hashable>: UIViewRepresentable {
         }
     }
 }
+
+extension View {
+    @ViewBuilder
+    public func compatScrollEdgeEffectStyleSoftTop() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
+    @ViewBuilder
+    public func compatOnVerticalScrollMetrics(
+        _ action: @escaping (_ oldMetrics: VerticalScrollMetrics, _ newMetrics: VerticalScrollMetrics) -> Void
+    ) -> some View {
+        if #available(iOS 18.0, *) {
+            self.onScrollGeometryChange(for: VerticalScrollMetrics.self) { geo in
+                VerticalScrollMetrics(geometry: geo)
+            } action: { oldMetrics, newMetrics in
+                action(oldMetrics, newMetrics)
+            }
+        } else {
+            self
+        }
+    }
+}

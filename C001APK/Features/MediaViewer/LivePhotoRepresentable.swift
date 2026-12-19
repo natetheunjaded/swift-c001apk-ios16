@@ -207,12 +207,16 @@ public struct LivePhotoRepresentable: UIViewRepresentable {
 }
 
 public final class ZoomContainerScrollView: UIScrollView {
+    weak var zoomContentView: UIView?
     weak var zoomedImageView: UIImageView?
+    weak var liveVideoView: LiveVideoContainerView?
 
     public override func layoutSubviews() {
         super.layoutSubviews()
-        if zoomScale <= 1.001, let zoomedImageView {
-            zoomedImageView.frame = bounds
+        if zoomScale <= 1.001, let zoomContentView {
+            zoomContentView.frame = bounds
+            zoomedImageView?.frame = zoomContentView.bounds
+            liveVideoView?.frame = zoomContentView.bounds
             contentSize = bounds.size
         }
     }
@@ -222,22 +226,44 @@ public struct ZoomableImageScrollView: UIViewRepresentable {
     public let image: UIImage?
     public var animatedGIFData: Data? = nil
     public var preferHDR: Bool = false
+    public var liveVideoURL: URL? = nil
+    public var showLiveVideo: Bool = false
+    public var livePlayTrigger: Int = 0
+    public var isLoopingLivePhoto: Bool = false
     public let onSingleTap: () -> Void
+    public var onLiveReadyToDisplay: (() -> Void)? = nil
+    public var onLivePlaybackEnded: (() -> Void)? = nil
 
     public init(
         image: UIImage?,
         animatedGIFData: Data? = nil,
         preferHDR: Bool = false,
-        onSingleTap: @escaping () -> Void
+        liveVideoURL: URL? = nil,
+        showLiveVideo: Bool = false,
+        livePlayTrigger: Int = 0,
+        isLoopingLivePhoto: Bool = false,
+        onSingleTap: @escaping () -> Void,
+        onLiveReadyToDisplay: (() -> Void)? = nil,
+        onLivePlaybackEnded: (() -> Void)? = nil
     ) {
         self.image = image
         self.animatedGIFData = animatedGIFData
         self.preferHDR = preferHDR
+        self.liveVideoURL = liveVideoURL
+        self.showLiveVideo = showLiveVideo
+        self.livePlayTrigger = livePlayTrigger
+        self.isLoopingLivePhoto = isLoopingLivePhoto
         self.onSingleTap = onSingleTap
+        self.onLiveReadyToDisplay = onLiveReadyToDisplay
+        self.onLivePlaybackEnded = onLivePlaybackEnded
     }
 
     public func makeCoordinator() -> Coordinator {
-        Coordinator(onSingleTap: onSingleTap)
+        Coordinator(
+            onSingleTap: onSingleTap,
+            onLiveReadyToDisplay: onLiveReadyToDisplay,
+            onLivePlaybackEnded: onLivePlaybackEnded
+        )
     }
 
     public func makeUIView(context: Context) -> ZoomContainerScrollView {
@@ -252,15 +278,34 @@ public struct ZoomableImageScrollView: UIViewRepresentable {
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.delegate = context.coordinator
 
+        let contentView = UIView(frame: scroll.bounds)
+        contentView.backgroundColor = .clear
+        scroll.addSubview(contentView)
+
         let imageView = UIImageView(image: image)
         imageView.contentMode = .scaleAspectFit
         if #available(iOS 17, *) {
             imageView.preferredImageDynamicRange = preferHDR ? .high : .standard
         }
-        imageView.frame = scroll.bounds
-        scroll.addSubview(imageView)
+        imageView.frame = contentView.bounds
+        imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        contentView.addSubview(imageView)
+
+        let liveView = LiveVideoContainerView(frame: contentView.bounds)
+        liveView.backgroundColor = .clear
+        liveView.isUserInteractionEnabled = false
+        liveView.playerLayer.videoGravity = .resizeAspect
+        liveView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        liveView.alpha = 0
+        liveView.isHidden = true
+        contentView.addSubview(liveView)
+
+        scroll.zoomContentView = contentView
         scroll.zoomedImageView = imageView
+        scroll.liveVideoView = liveView
+        context.coordinator.zoomContentView = contentView
         context.coordinator.imageView = imageView
+        context.coordinator.liveVideoView = liveView
         context.coordinator.scrollView = scroll
 
         let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
@@ -277,11 +322,14 @@ public struct ZoomableImageScrollView: UIViewRepresentable {
 
     public func updateUIView(_ uiView: ZoomContainerScrollView, context: Context) {
         context.coordinator.onSingleTap = onSingleTap
+        context.coordinator.onLiveReadyToDisplay = onLiveReadyToDisplay
+        context.coordinator.onLivePlaybackEnded = onLivePlaybackEnded
         if #available(iOS 17, *) {
             context.coordinator.imageView?.preferredImageDynamicRange = preferHDR ? .high : .standard
         }
 
         if let animatedGIFData {
+            context.coordinator.hideAndResetLiveVideo(teardownPlayer: true)
             let currentHash = animatedGIFData.hashValue
             if context.coordinator.lastGIFDataHash != currentHash {
                 context.coordinator.lastGIFDataHash = currentHash
@@ -324,29 +372,174 @@ public struct ZoomableImageScrollView: UIViewRepresentable {
             }
             uiView.setNeedsLayout()
         }
+
+        context.coordinator.syncLiveVideo(
+            url: liveVideoURL,
+            show: showLiveVideo,
+            playTrigger: livePlayTrigger,
+            isLooping: isLoopingLivePhoto
+        )
     }
 
     public static func dismantleUIView(_ uiView: ZoomContainerScrollView, coordinator: Coordinator) {
         coordinator.decodeTask?.cancel()
         coordinator.decodeTask = nil
         coordinator.lastGIFDataHash = 0
+        coordinator.hideAndResetLiveVideo(teardownPlayer: true)
         coordinator.imageView?.image = nil
     }
 
     @MainActor
     public final class Coordinator: NSObject, UIScrollViewDelegate {
+        weak var zoomContentView: UIView?
         weak var imageView: UIImageView?
+        weak var liveVideoView: LiveVideoContainerView?
         weak var scrollView: ZoomContainerScrollView?
         var onSingleTap: () -> Void
+        var onLiveReadyToDisplay: (() -> Void)?
+        var onLivePlaybackEnded: (() -> Void)?
         var lastGIFDataHash: Int = 0
         var decodeTask: Task<Void, Never>?
 
-        init(onSingleTap: @escaping () -> Void) {
+        private var livePlayer: AVPlayer?
+        private var loadedLiveURL: URL?
+        private var lastLivePlayTrigger: Int = -1
+        private var isLoopingLive = false
+        private var wasLoopingLive = false
+        private var isShowingLive = false
+        private var endObserver: NSObjectProtocol?
+        private var readyObservation: NSKeyValueObservation?
+
+        init(
+            onSingleTap: @escaping () -> Void,
+            onLiveReadyToDisplay: (() -> Void)?,
+            onLivePlaybackEnded: (() -> Void)?
+        ) {
             self.onSingleTap = onSingleTap
+            self.onLiveReadyToDisplay = onLiveReadyToDisplay
+            self.onLivePlaybackEnded = onLivePlaybackEnded
+        }
+
+        func syncLiveVideo(url: URL?, show: Bool, playTrigger: Int, isLooping: Bool) {
+            isLoopingLive = isLooping
+            guard let liveView = liveVideoView else { return }
+            guard let url, show else {
+                hideAndResetLiveVideo(teardownPlayer: url == nil)
+                wasLoopingLive = isLooping
+                return
+            }
+
+            try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+            let wasShowing = isShowingLive
+            isShowingLive = true
+            liveView.isHidden = false
+
+            if loadedLiveURL != url {
+                loadLive(url: url, onto: liveView.playerLayer)
+            }
+            livePlayer?.isMuted = false
+
+            if lastLivePlayTrigger != playTrigger || !wasShowing || (isLooping && !wasLoopingLive) {
+                lastLivePlayTrigger = playTrigger
+                restartLive()
+            }
+            wasLoopingLive = isLooping
+        }
+
+        private func loadLive(url: URL, onto layer: AVPlayerLayer) {
+            teardownLive(layer: layer)
+            loadedLiveURL = url
+            liveVideoView?.alpha = 0
+
+            let item = AVPlayerItem(url: url)
+            let newPlayer = AVPlayer(playerItem: item)
+            newPlayer.actionAtItemEnd = .none
+            layer.player = newPlayer
+            livePlayer = newPlayer
+
+            readyObservation = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] observedLayer, _ in
+                if observedLayer.isReadyForDisplay {
+                    Task { @MainActor [weak self] in
+                        self?.revealLiveVideoIfNeeded()
+                    }
+                }
+            }
+
+            endObserver = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemDidPlayToEndTime,
+                object: item,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.isShowingLive else { return }
+                    if self.isLoopingLive {
+                        self.livePlayer?.seek(to: .zero)
+                        self.livePlayer?.play()
+                    } else {
+                        UIView.animate(withDuration: 0.25, animations: {
+                            self.liveVideoView?.alpha = 0
+                        }, completion: { _ in
+                            if !self.isShowingLive {
+                                self.liveVideoView?.isHidden = true
+                            }
+                        })
+                        self.isShowingLive = false
+                        self.onLivePlaybackEnded?()
+                    }
+                }
+            }
+        }
+
+        private func restartLive() {
+            guard let livePlayer else { return }
+            livePlayer.seek(to: .zero) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.isShowingLive else { return }
+                    self.livePlayer?.play()
+                    if self.liveVideoView?.playerLayer.isReadyForDisplay == true {
+                        self.revealLiveVideoIfNeeded()
+                    }
+                }
+            }
+        }
+
+        private func revealLiveVideoIfNeeded() {
+            guard isShowingLive, let liveView = liveVideoView else { return }
+            liveView.isHidden = false
+            if liveView.alpha < 0.99 {
+                UIView.animate(withDuration: 0.16) {
+                    liveView.alpha = 1
+                }
+            }
+            onLiveReadyToDisplay?()
+        }
+
+        func hideAndResetLiveVideo(teardownPlayer: Bool) {
+            isShowingLive = false
+            livePlayer?.pause()
+            liveVideoView?.layer.removeAllAnimations()
+            liveVideoView?.alpha = 0
+            liveVideoView?.isHidden = true
+            if teardownPlayer, let layer = liveVideoView?.playerLayer {
+                teardownLive(layer: layer)
+            }
+        }
+
+        private func teardownLive(layer: AVPlayerLayer) {
+            if let endObserver {
+                NotificationCenter.default.removeObserver(endObserver)
+                self.endObserver = nil
+            }
+            readyObservation?.invalidate()
+            readyObservation = nil
+            livePlayer?.pause()
+            layer.player = nil
+            livePlayer = nil
+            loadedLiveURL = nil
         }
 
         public func viewForZooming(in scrollView: UIScrollView) -> UIView? {
-            imageView
+            zoomContentView
         }
 
         public func scrollViewDidZoom(_ scrollView: UIScrollView) {
@@ -362,7 +555,7 @@ public struct ZoomableImageScrollView: UIViewRepresentable {
             if scrollView.zoomScale > 1.05 {
                 scrollView.setZoomScale(1.0, animated: true)
             } else {
-                let point = gesture.location(in: imageView)
+                let point = gesture.location(in: zoomContentView ?? imageView)
                 let size = CGSize(width: scrollView.bounds.width / 2.5, height: scrollView.bounds.height / 2.5)
                 let origin = CGPoint(x: point.x - size.width / 2, y: point.y - size.height / 2)
                 scrollView.zoom(to: CGRect(origin: origin, size: size), animated: true)

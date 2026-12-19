@@ -1,5 +1,6 @@
 import AVFoundation
 import CoolapkKit
+import CoreImage
 import CoreMedia
 import ImageIO
 import UniformTypeIdentifiers
@@ -289,30 +290,15 @@ public struct MediaActionsContextMenu: View {
     }
 
     nonisolated private static func prepareLivePhotoPair(photoData: Data, videoURL: URL) async -> (photoURL: URL, videoURL: URL)? {
-        guard !photoData.isEmpty,
-              let source = CGImageSourceCreateWithData(photoData as CFData, nil),
-              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            return nil
-        }
+        guard !photoData.isEmpty else { return nil }
 
         let assetIdentifier = UUID().uuidString
+        guard let photoOutURL = writeLivePhotoStillFile(from: photoData, assetIdentifier: assetIdentifier) else {
+            return nil
+        }
+
         let tempDir = FileManager.default.temporaryDirectory
-        let photoOutURL = tempDir.appendingPathComponent("live-photo-\(assetIdentifier)").appendingPathExtension("jpg")
         let videoOutURL = tempDir.appendingPathComponent("live-video-\(assetIdentifier)").appendingPathExtension("mov")
-
-        var properties = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]) ?? [:]
-        var makerApple = (properties[kCGImagePropertyMakerAppleDictionary as String] as? [String: Any]) ?? [:]
-        makerApple["17"] = assetIdentifier
-        properties[kCGImagePropertyMakerAppleDictionary as String] = makerApple
-
-        guard let dest = CGImageDestinationCreateWithURL(photoOutURL as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
-            return nil
-        }
-        CGImageDestinationAddImage(dest, cgImage, properties as CFDictionary)
-        guard CGImageDestinationFinalize(dest) else {
-            try? FileManager.default.removeItem(at: photoOutURL)
-            return nil
-        }
 
         let avAsset = AVURLAsset(url: videoURL)
         let metaItem = AVMutableMetadataItem()
@@ -339,6 +325,200 @@ public struct MediaActionsContextMenu: View {
         return nil
     }
 
+    nonisolated private static func writeLivePhotoStillFile(from photoData: Data, assetIdentifier: String) -> URL? {
+        guard let source = CGImageSourceCreateWithData(photoData as CFData, nil) else {
+            return nil
+        }
+
+        let sourceType = CGImageSourceGetType(source) as String?
+        let isNativeHEIF = (sourceType == UTType.heic.identifier || sourceType == UTType.heif.identifier)
+        let auxDataPairs = copyGainMapAuxiliaryData(from: source)
+
+        let hdrCI = CIImage(data: photoData, options: [.applyOrientationProperty: true, .expandToHDR: true])
+        let baseCI = CIImage(data: photoData, options: [.applyOrientationProperty: true])
+        let isHDR = !auxDataPairs.isEmpty
+            || dataDeclaresHDRGainMap(photoData)
+            || ((hdrCI?.contentHeadroom ?? 1.0) > 1.0)
+
+        // Preserve native HEIC/HEIF containers losslessly with Gain Map retention first.
+        if isNativeHEIF,
+           let typeID = sourceType,
+           let heicURL = writeImageIOLiveStill(
+               from: source,
+               typeIdentifier: typeID,
+               ext: typeID == UTType.heif.identifier ? "heif" : "heic",
+               assetIdentifier: assetIdentifier,
+               auxDataPairs: auxDataPairs,
+               preserveGainMap: true,
+               allowSourceCopy: true
+           ) {
+            return heicURL
+        }
+
+        // Convert JPEG Ultra HDR / ISO Gain Map / cross-format HDR images into a native Apple HDR Gain Map HEIC
+        // so PHAssetCreationRequest preserves both the Live Photo pairing identifier and HDR headroom.
+        if isHDR,
+           let baseCI,
+           let hdrCI,
+           hdrCI.contentHeadroom > 1.0,
+           let heicURL = writeCoreImageHDRHEIC(
+               baseCI: baseCI,
+               hdrCI: hdrCI,
+               assetIdentifier: assetIdentifier
+           ) {
+            return heicURL
+        }
+
+        if isHDR,
+           let heicURL = writeImageIOLiveStill(
+               from: source,
+               typeIdentifier: UTType.heic.identifier,
+               ext: "heic",
+               assetIdentifier: assetIdentifier,
+               auxDataPairs: auxDataPairs,
+               preserveGainMap: true,
+               allowSourceCopy: isNativeHEIF
+           ) {
+            return heicURL
+        }
+
+        let targetTypeIdentifier = UTType.jpeg.identifier
+        let canUseSourceCopy = (sourceType == UTType.jpeg.identifier)
+        return writeImageIOLiveStill(
+            from: source,
+            typeIdentifier: targetTypeIdentifier,
+            ext: "jpg",
+            assetIdentifier: assetIdentifier,
+            auxDataPairs: auxDataPairs,
+            preserveGainMap: isHDR,
+            allowSourceCopy: canUseSourceCopy
+        )
+    }
+
+    nonisolated private static func copyGainMapAuxiliaryData(from source: CGImageSource) -> [(CFString, CFDictionary)] {
+        [
+            kCGImageAuxiliaryDataTypeHDRGainMap,
+            kCGImageAuxiliaryDataTypeISOGainMap
+        ].compactMap { auxType in
+            guard let auxInfo = CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, auxType) else {
+                return nil
+            }
+            return (auxType, auxInfo)
+        }
+    }
+
+    nonisolated private static func writeImageIOLiveStill(
+        from source: CGImageSource,
+        typeIdentifier: String,
+        ext: String,
+        assetIdentifier: String,
+        auxDataPairs: [(CFString, CFDictionary)],
+        preserveGainMap: Bool,
+        allowSourceCopy: Bool
+    ) -> URL? {
+        let outURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("live-photo-\(assetIdentifier)")
+            .appendingPathExtension(ext)
+
+        var properties = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]) ?? [:]
+        var makerApple = (properties[kCGImagePropertyMakerAppleDictionary as String] as? [String: Any]) ?? [:]
+        makerApple["17"] = assetIdentifier
+        properties[kCGImagePropertyMakerAppleDictionary as String] = makerApple
+        if preserveGainMap {
+            properties[kCGImageDestinationPreserveGainMap as String] = true
+        }
+
+        func attemptWrite(useSourceCopy: Bool) -> Bool {
+            try? FileManager.default.removeItem(at: outURL)
+            guard let dest = CGImageDestinationCreateWithURL(outURL as CFURL, typeIdentifier as CFString, 1, nil) else {
+                return false
+            }
+            if useSourceCopy {
+                CGImageDestinationAddImageFromSource(dest, source, 0, properties as CFDictionary)
+            } else {
+                guard let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                    return false
+                }
+                CGImageDestinationAddImage(dest, cgImage, properties as CFDictionary)
+                for (auxType, auxInfo) in auxDataPairs {
+                    CGImageDestinationAddAuxiliaryDataInfo(dest, auxType, auxInfo)
+                }
+            }
+            guard CGImageDestinationFinalize(dest) else {
+                try? FileManager.default.removeItem(at: outURL)
+                return false
+            }
+            return true
+        }
+
+        if allowSourceCopy && attemptWrite(useSourceCopy: true) {
+            return outURL
+        }
+        if attemptWrite(useSourceCopy: false) {
+            return outURL
+        }
+        return nil
+    }
+
+    nonisolated private static func writeCoreImageHDRHEIC(
+        baseCI: CIImage,
+        hdrCI: CIImage,
+        assetIdentifier: String
+    ) -> URL? {
+        let tempDir = FileManager.default.temporaryDirectory
+        let stageURL = tempDir
+            .appendingPathComponent("live-hdr-stage-\(assetIdentifier)")
+            .appendingPathExtension("heic")
+        defer { try? FileManager.default.removeItem(at: stageURL) }
+
+        let candidateCS = baseCI.colorSpace
+        let sdrColorSpace: CGColorSpace
+        if let candidateCS, candidateCS.model == .rgb, !CGColorSpaceUsesITUR_2100TF(candidateCS) {
+            sdrColorSpace = candidateCS
+        } else {
+            sdrColorSpace = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
+        }
+
+        let context = CIContext()
+        let repOptions: [CIImageRepresentationOption: Any] = [
+            .hdrImage: hdrCI,
+            CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.96
+        ]
+        do {
+            try context.writeHEIFRepresentation(
+                of: baseCI,
+                to: stageURL,
+                format: .RGBA8,
+                colorSpace: sdrColorSpace,
+                options: repOptions
+            )
+        } catch {
+            return nil
+        }
+
+        guard let stageSource = CGImageSourceCreateWithURL(stageURL as CFURL, nil) else {
+            return nil
+        }
+        let stageAuxPairs = copyGainMapAuxiliaryData(from: stageSource)
+        return writeImageIOLiveStill(
+            from: stageSource,
+            typeIdentifier: UTType.heic.identifier,
+            ext: "heic",
+            assetIdentifier: assetIdentifier,
+            auxDataPairs: stageAuxPairs,
+            preserveGainMap: true,
+            allowSourceCopy: true
+        )
+    }
+
+    nonisolated private static func dataDeclaresHDRGainMap(_ data: Data) -> Bool {
+        let prefixBytes = data.prefix(min(data.count, 256 * 1024))
+        let prefixString = String(data: Data(prefixBytes), encoding: .isoLatin1)
+            ?? String(decoding: prefixBytes, as: UTF8.self)
+        return prefixString.range(of: "hdrgm:Version", options: .caseInsensitive) != nil
+            || prefixString.range(of: "urn:iso:std:iso:ts:21496:-1", options: .caseInsensitive) != nil
+    }
+
     nonisolated public static func prepareCompatiblePhotoFile(from data: Data, isGif: Bool) async -> URL? {
         guard !data.isEmpty else { return nil }
         let tempDir = FileManager.default.temporaryDirectory
@@ -348,12 +528,18 @@ public struct MediaActionsContextMenu: View {
                 return url
             }
         }
-        // Check if JPEG or PNG magic bytes; if WebP or non-standard container, transcode to high-quality JPEG so PHPhotoLibrary never crashes or rejects it.
+        // Check if JPEG, PNG, or HEIC/HEIF container; preserve original bytes so HDR Gain Maps stay intact.
         let isJPEG = data.starts(with: [0xFF, 0xD8])
         let isPNG = data.starts(with: [0x89, 0x50, 0x4E, 0x47])
         if isJPEG || isPNG {
             let ext = isPNG ? "png" : "jpg"
             let url = tempDir.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
+            if (try? data.write(to: url, options: .atomic)) != nil {
+                return url
+            }
+        }
+        if let heicExt = detectedHEIFExtension(in: data) {
+            let url = tempDir.appendingPathComponent(UUID().uuidString).appendingPathExtension(heicExt)
             if (try? data.write(to: url, options: .atomic)) != nil {
                 return url
             }
@@ -364,6 +550,27 @@ public struct MediaActionsContextMenu: View {
             if (try? jpegData.write(to: url, options: .atomic)) != nil {
                 return url
             }
+        }
+        return nil
+    }
+
+    nonisolated private static func detectedHEIFExtension(in data: Data) -> String? {
+        if data.count >= 12,
+           data.dropFirst(4).starts(with: [0x66, 0x74, 0x79, 0x70]), // "ftyp"
+           let brand = String(bytes: data.dropFirst(8).prefix(4), encoding: .ascii) {
+            switch brand {
+            case "heic", "heix", "hevc", "hevx":
+                return "heic"
+            case "mif1", "msf1":
+                return "heif"
+            default:
+                break
+            }
+        }
+        if let source = CGImageSourceCreateWithData(data as CFData, nil),
+           let typeID = CGImageSourceGetType(source) as String? {
+            if typeID == UTType.heic.identifier { return "heic" }
+            if typeID == UTType.heif.identifier { return "heif" }
         }
         return nil
     }

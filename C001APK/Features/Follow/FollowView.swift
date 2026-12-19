@@ -106,17 +106,20 @@ public struct FollowSegmentPageView: View {
     @ObservedObject var viewModel: FollowViewModel
     let seg: FollowSegment
     var isActivePage: Bool = true
+    var onScrollMetrics: ((VerticalScrollMetrics, VerticalScrollMetrics) -> Void)? = nil
     var onScrollDelta: ((CGFloat, CGFloat) -> Void)? = nil
 
     public init(
         viewModel: FollowViewModel,
         seg: FollowSegment,
         isActivePage: Bool = true,
+        onScrollMetrics: ((VerticalScrollMetrics, VerticalScrollMetrics) -> Void)? = nil,
         onScrollDelta: ((CGFloat, CGFloat) -> Void)? = nil
     ) {
         self._viewModel = ObservedObject(wrappedValue: viewModel)
         self.seg = seg
         self.isActivePage = isActivePage
+        self.onScrollMetrics = onScrollMetrics
         self.onScrollDelta = onScrollDelta
     }
 
@@ -197,6 +200,10 @@ public struct FollowSegmentPageView: View {
                         .frame(width: 0, height: 0)
                         .allowsHitTesting(false)
                 }
+            }
+            .compatOnVerticalScrollMetrics { oldMetrics, newMetrics in
+                onScrollMetrics?(oldMetrics, newMetrics)
+                onScrollDelta?(oldMetrics.offset, newMetrics.offset)
             }
             .refreshable {
                 await viewModel.loadInitial(segment: seg, appState: appState, force: true)

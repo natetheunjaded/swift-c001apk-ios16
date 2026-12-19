@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(ImageIO)
+import ImageIO
+#endif
 
 public enum API: Sendable {
     private static var client: CoolapkClient { CoolapkClient.shared }
@@ -1651,7 +1654,9 @@ public enum API: Sendable {
     }
 
     public static func postReply(targetID: String, message: String, isReply: Bool = false, pictures: [String] = []) async throws -> String {
-        var form: [String: String] = ["message": message]
+        let trimmedMessage = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedMessage = (trimmedMessage.isEmpty && !pictures.isEmpty) ? "[图片]" : message
+        var form: [String: String] = ["message": resolvedMessage]
         if !pictures.isEmpty {
             form["pic"] = pictures.joined(separator: ",")
         }
@@ -1663,11 +1668,30 @@ public enum API: Sendable {
     }
 
     public static func deleteReply(id: String) async throws {
-        _ = try await client.post("/v6/feed/deleteReply", ["id": id])
+        let json = try await client.post("/v6/feed/deleteReply", [:], query: ["id": id])
+        try assertMutationSucceeded(json, fallbackMessage: "删除评论失败")
     }
 
     public static func deleteFeed(id: String) async throws {
-        _ = try await client.post("/v6/feed/delete", ["id": id])
+        let json = try await client.post("/v6/feed/deleteFeed", [:], query: ["id": id])
+        try assertMutationSucceeded(json, fallbackMessage: "删除动态失败")
+    }
+
+    private static func assertMutationSucceeded(_ json: JSON, fallbackMessage: String) throws {
+        let message = json.message.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        if message.contains("登录") {
+            throw APIError.unauthorized
+        }
+        if json.status.exists, json.status.int < 0 {
+            throw APIError.message(message.isEmpty ? fallbackMessage : message)
+        }
+        let hasValidData = json.data.exists && !json.data.isNull
+        if !hasValidData, !message.isEmpty, !message.contains("成功") {
+            throw APIError.message(message)
+        }
+        if !hasValidData, json.status.exists, json.status.int == 0, !message.contains("成功") {
+            throw APIError.message(message.isEmpty ? fallbackMessage : message)
+        }
     }
 
     public static func followUser(uid: String, follow: Bool) async throws {
@@ -1691,18 +1715,36 @@ public enum API: Sendable {
         _ = try await client.post("/v6/product/changeFollowStatus", ["id": id, "status": follow ? "1" : "0"])
     }
 
-    public static func uploadImage(data: Data, filename: String) async throws -> String {
-        let json = try await client.upload(
-            path: "/v6/feed/uploadImage?fieldName=picFile&uploadDir=feed",
-            fieldName: "picFile",
+    public static func uploadImage(
+        data: Data,
+        filename: String,
+        mimeType: String = "image/jpeg",
+        resolution: String = ""
+    ) async throws -> String {
+        let resolvedResolution = resolution.isEmpty ? inferImageResolution(from: data) : resolution
+        return try await client.uploadImageToOSS(
+            data: data,
             filename: filename,
-            data: data
+            mimeType: mimeType,
+            resolution: resolvedResolution,
+            bucket: "image",
+            dir: "feed",
+            toUID: "",
+            returnFullURL: true
         )
-        let link = json.data.string
-        guard !link.isEmpty else {
-            throw APIError.message(json.message.string.isEmpty ? "图片上传失败" : json.message.string)
+    }
+
+    private static func inferImageResolution(from data: Data) -> String {
+        #if canImport(ImageIO)
+        if let source = CGImageSourceCreateWithData(data as CFData, nil),
+           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let width = props[kCGImagePropertyPixelWidth] as? Int,
+           let height = props[kCGImagePropertyPixelHeight] as? Int,
+           width > 0, height > 0 {
+            return "\(width)x\(height)"
         }
-        return link
+        #endif
+        return "0x0"
     }
 
     public static func createFeed(
@@ -1720,8 +1762,10 @@ public enum API: Sendable {
             "publish_status": publishStatus
         ]
         if !pictures.isEmpty {
-            form["pics"] = pictures.joined(separator: ",")
-            form["picArr"] = pictures.joined(separator: ",")
+            let joined = pictures.joined(separator: ",")
+            form["pic"] = joined
+            form["pics"] = joined
+            form["picArr"] = joined
         }
         if !subTabID.isEmpty, !subTabData.isEmpty {
             form["tsubid"] = subTabID
