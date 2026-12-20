@@ -985,9 +985,11 @@ public struct ChatThreadView: View {
         return CGSize(width: round(width), height: round(height))
     }
 
+    private static let chatImageRatioRegex = try? NSRegularExpression(pattern: #"[._@](\d{2,5})x(\d{2,5})(?:\D|$)"#)
+
     private static func inferredChatImageRatio(from rawURL: String) -> CGFloat? {
         guard !rawURL.isEmpty,
-              let regex = try? NSRegularExpression(pattern: #"[._@](\d{2,5})x(\d{2,5})(?:\D|$)"#),
+              let regex = chatImageRatioRegex,
               let match = regex.firstMatch(in: rawURL, range: NSRange(rawURL.startIndex..<rawURL.endIndex, in: rawURL)),
               let wRange = Range(match.range(at: 1), in: rawURL),
               let hRange = Range(match.range(at: 2), in: rawURL),

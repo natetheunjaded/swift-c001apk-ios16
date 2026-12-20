@@ -38,6 +38,7 @@ public struct RemoteImageView: View {
     }
 
     private func resolveActiveLoaded(taskKey: String, shouldHDR: Bool) -> LoadedImageResult? {
+        guard !url.isEmpty else { return nil }
         if loadedKey == taskKey, let loaded {
             return loaded
         }
@@ -51,7 +52,12 @@ public struct RemoteImageView: View {
     }
 
     public var body: some View {
-        let shouldHDR = honorHDR && !UserDefaults.standard.bool(forKey: "settings.disableHDR")
+        let shouldHDR: Bool
+        if honorHDR, #available(iOS 17, *) {
+            shouldHDR = !UserDefaults.standard.bool(forKey: "settings.disableHDR")
+        } else {
+            shouldHDR = false
+        }
         let taskKey = "\(url)|\(Int(maxPixelSize ?? 0))|\(shouldHDR)"
         let activeLoaded = resolveActiveLoaded(taskKey: taskKey, shouldHDR: shouldHDR)
 

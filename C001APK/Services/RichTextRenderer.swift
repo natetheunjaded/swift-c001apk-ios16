@@ -223,12 +223,13 @@ public enum EmojiBundleStore {
         return combined
     }
 
+    private static let linkQueryAllowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "?&=#+"))
+
     private static func resolveLinkURL(_ raw: String) -> URL? {
         if let url = URL(string: raw), url.scheme != nil {
             return url
         }
-        let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "?&=#+"))
-        if let encoded = raw.addingPercentEncoding(withAllowedCharacters: allowed),
+        if let encoded = raw.addingPercentEncoding(withAllowedCharacters: Self.linkQueryAllowed),
            let custom = URL(string: "coolapk-internal://route?target=\(encoded)") {
             return custom
         }
@@ -327,12 +328,13 @@ public enum RichTextRenderer {
         return result
     }
 
+    private static let linkQueryAllowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "?&=#+"))
+
     private static func resolveLinkURL(_ raw: String) -> URL? {
         if let url = URL(string: raw), url.scheme != nil {
             return url
         }
-        let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "?&=#+"))
-        if let encoded = raw.addingPercentEncoding(withAllowedCharacters: allowed),
+        if let encoded = raw.addingPercentEncoding(withAllowedCharacters: Self.linkQueryAllowed),
            let custom = URL(string: "coolapk-internal://route?target=\(encoded)") {
             return custom
         }

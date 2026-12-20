@@ -521,11 +521,12 @@ public actor ImagePipeline {
               data.count > 64 else {
             return nil
         }
-        let headerSlice = data.prefix(min(data.count, 512 * 1024))
+        let headerRange = 0..<min(data.count, 512 * 1024)
+        let declaresMotion = Self.dataDeclaresMotionPhoto(data, in: headerRange)
+        guard declaresMotion || expectMotionPhoto else { return nil }
+        let headerSlice = data.prefix(headerRange.upperBound)
         let xmpText = String(data: Data(headerSlice), encoding: .isoLatin1)
             ?? String(decoding: headerSlice, as: UTF8.self)
-        let declaresMotion = Self.xmpDeclaresMotionPhoto(xmpText)
-        guard declaresMotion || expectMotionPhoto else { return nil }
 
         let declaredLen = Self.extractMotionVideoLength(from: xmpText)
         let ftypMarker = Data([0x66, 0x74, 0x79, 0x70]) // "ftyp"
@@ -631,20 +632,19 @@ public actor ImagePipeline {
             return nil
         }
 
-        let skipMetadataScan = (maxPixelSize ?? 0) > 0 && (maxPixelSize ?? 0) <= 180 && !preferHDR
+        let skipMetadataScan = (maxPixelSize ?? 0) > 0 && (maxPixelSize ?? 0) <= 240 && !preferHDR
         var hasGainMap = false
         var isMotion = false
         if !skipMetadataScan {
             let prefixLimit = (preferHDR || maxPixelSize == nil) ? 256 * 1024 : 64 * 1024
-            let prefixBytes = data.prefix(min(data.count, prefixLimit))
-            let xmpPrefix = String(data: Data(prefixBytes), encoding: .isoLatin1)
-                ?? String(decoding: prefixBytes, as: UTF8.self)
+            let searchRange = 0..<min(data.count, prefixLimit)
             hasGainMap = CGImageSourceCopyAuxiliaryDataInfoAtIndex(
                 source,
                 0,
                 kCGImageAuxiliaryDataTypeHDRGainMap
-            ) != nil || xmpPrefix.range(of: "hdrgm:Version", options: .caseInsensitive) != nil
-            isMotion = Self.xmpDeclaresMotionPhoto(xmpPrefix)
+            ) != nil || data.range(of: Self.hdrgmVersionBytes, options: [], in: searchRange) != nil
+                || data.range(of: Self.hdrgmVersionLowerBytes, options: [], in: searchRange) != nil
+            isMotion = Self.dataDeclaresMotionPhoto(data, in: searchRange)
             Self.memoryStore.liveFlags.setObject(NSNumber(value: isMotion), forKey: urlString as NSString)
         }
 
@@ -675,6 +675,7 @@ public actor ImagePipeline {
             Self.memoryStore.hdrFlags.setObject(NSNumber(value: resolvedHDR), forKey: urlString as NSString)
         }
 
+        var alreadyDecodedEagerly = false
         if uiImage == nil {
             let cgImage: CGImage?
             if let maxPixelSize, maxPixelSize > 0 {
@@ -694,6 +695,7 @@ public actor ImagePipeline {
             }
 
             if let cgImage {
+                alreadyDecodedEagerly = true
                 if maxPixelSize == nil,
                    let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
                    let rawOrient = props[kCGImagePropertyOrientation] as? UInt32,
@@ -711,7 +713,7 @@ public actor ImagePipeline {
         if finalImage.compatIsHighDynamicRange {
             resolvedHDR = true
             Self.memoryStore.hdrFlags.setObject(NSNumber(value: true), forKey: urlString as NSString)
-        } else if let prepared = finalImage.preparingForDisplay() {
+        } else if !alreadyDecodedEagerly, let prepared = finalImage.preparingForDisplay() {
             finalImage = prepared
         }
 
@@ -736,24 +738,34 @@ public actor ImagePipeline {
         }
     }
 
-    private nonisolated static func xmpDeclaresMotionPhoto(_ xmp: String) -> Bool {
-        xmp.contains("MotionPhoto=\"1\"")
-            || xmp.contains("MicroVideo=\"1\"")
-            || xmp.contains("OLivePhotoVersion=\"")
-            || xmp.contains("Item:Semantic=\"MotionPhoto\"")
-            || xmp.contains("MotionPhoto_Data")
+    private nonisolated static let hdrgmVersionBytes = Data("hdrgm:Version".utf8)
+    private nonisolated static let hdrgmVersionLowerBytes = Data("hdrgm:version".utf8)
+    private nonisolated static let motionPhotoByteMarkers: [Data] = [
+        Data(#"MotionPhoto="1""#.utf8),
+        Data(#"MicroVideo="1""#.utf8),
+        Data(#"OLivePhotoVersion=""#.utf8),
+        Data(#"Item:Semantic="MotionPhoto""#.utf8),
+        Data("MotionPhoto_Data".utf8)
+    ]
+    private nonisolated static let motionVideoRegexes: [NSRegularExpression] = [
+        #"Item:Mime="video/mp4"[^>]*Item:Length="(\d+)""#,
+        #"Item:Length="(\d+)"[^>]*Item:Mime="video/mp4""#,
+        #"GCamera:MicroVideoOffset="(\d+)""#,
+        #"OpCamera:VideoLength="(\d+)""#
+    ].compactMap { try? NSRegularExpression(pattern: $0) }
+    private nonisolated static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
+
+    private nonisolated static func dataDeclaresMotionPhoto(_ data: Data, in range: Range<Data.Index>) -> Bool {
+        for marker in motionPhotoByteMarkers {
+            if data.range(of: marker, options: [], in: range) != nil { return true }
+        }
+        return false
     }
 
     private nonisolated static func extractMotionVideoLength(from xmp: String) -> Int? {
-        let patterns = [
-            #"Item:Mime="video/mp4"[^>]*Item:Length="(\d+)""#,
-            #"Item:Length="(\d+)"[^>]*Item:Mime="video/mp4""#,
-            #"GCamera:MicroVideoOffset="(\d+)""#,
-            #"OpCamera:VideoLength="(\d+)""#
-        ]
-        for pattern in patterns {
-            if let regex = try? NSRegularExpression(pattern: pattern),
-               let match = regex.firstMatch(in: xmp, range: NSRange(xmp.startIndex..<xmp.endIndex, in: xmp)),
+        let searchRange = NSRange(xmp.startIndex..<xmp.endIndex, in: xmp)
+        for regex in motionVideoRegexes {
+            if let match = regex.firstMatch(in: xmp, range: searchRange),
                let range = Range(match.range(at: 1), in: xmp),
                let val = Int(xmp[range]) {
                 return val
@@ -792,8 +804,10 @@ public actor ImagePipeline {
     }
 
     private func diskFileURL(for urlString: String) -> URL {
-        let digest = SHA256.hash(data: Data(urlString.utf8)).map { String(format: "%02x", $0) }.joined()
-        return diskDirectory.appendingPathComponent(digest)
+        let hash = SHA256.hash(data: Data(urlString.utf8))
+        var bytes = [UInt8](); bytes.reserveCapacity(64)
+        for b in hash { bytes.append(Self.hexDigits[Int(b >> 4)]); bytes.append(Self.hexDigits[Int(b & 0x0F)]) }
+        return diskDirectory.appendingPathComponent(String(decoding: bytes, as: UTF8.self))
     }
 }
 

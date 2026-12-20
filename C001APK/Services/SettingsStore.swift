@@ -482,11 +482,15 @@ public final class SettingsStore : ObservableObject {
         return created
     }
 
+    private static let szlmRetryFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f
+    }()
+
     public func acquireSzlmID() async throws -> String {
         if let next = szlmNextAllowedAt {
-            let formatter = DateFormatter()
-            formatter.dateFormat = "yyyy-MM-dd HH:mm"
-            throw SzlmDuidError("可再次获取时间：\(formatter.string(from: next))")
+            throw SzlmDuidError("可再次获取时间：\(Self.szlmRetryFormatter.string(from: next))")
         }
         let now = Date()
         let threshold = now.addingTimeInterval(-86400)

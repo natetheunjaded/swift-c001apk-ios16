@@ -65,16 +65,7 @@ extension View {
             }
         } else {
             self.onChange(of: trigger) { _ in
-                switch feedback {
-                case .impactMedium:
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                case .impactSoft:
-                    UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-                case .selection:
-                    UISelectionFeedbackGenerator().selectionChanged()
-                case .success:
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                }
+                CompatHaptics.trigger(feedback)
             }
         }
     }
@@ -401,6 +392,27 @@ extension View {
             }
         } else {
             self
+        }
+    }
+}
+
+@MainActor
+private enum CompatHaptics {
+    private static let impactMedium = UIImpactFeedbackGenerator(style: .medium)
+    private static let impactSoft = UIImpactFeedbackGenerator(style: .soft)
+    private static let selection = UISelectionFeedbackGenerator()
+    private static let notification = UINotificationFeedbackGenerator()
+
+    static func trigger(_ feedback: CompatSensoryFeedback) {
+        switch feedback {
+        case .impactMedium:
+            impactMedium.impactOccurred()
+        case .impactSoft:
+            impactSoft.impactOccurred()
+        case .selection:
+            selection.selectionChanged()
+        case .success:
+            notification.notificationOccurred(.success)
         }
     }
 }
