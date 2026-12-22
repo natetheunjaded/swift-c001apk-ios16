@@ -219,7 +219,7 @@ public struct ComposeSheet: View {
             .onChange(of: photoItems) { items in
                 handleSelectedPhotoItems(items)
             }
-            .onChange(of: articleCoverItem) { _, item in
+            .onChange(of: articleCoverItem) { item in
                 guard let item else { return }
                 Task {
                     if let data = try? await item.loadTransferable(type: Data.self) {
@@ -228,7 +228,7 @@ public struct ComposeSheet: View {
                     articleCoverItem = nil
                 }
             }
-            .onChange(of: articleBlockImageItems) { _, items in
+            .onChange(of: articleBlockImageItems) { items in
                 guard !items.isEmpty else { return }
                 Task {
                     for item in items {
@@ -2442,7 +2442,7 @@ private struct ComposeErshouPickerPopover: View {
         }
         .frame(width: 300, height: maxHeight, alignment: .top)
         .tint(accentColor)
-        .onChange(of: searchText) { _, next in
+        .onChange(of: searchText) { next in
             triggerProductSearch(next)
         }
         .onDisappear {
