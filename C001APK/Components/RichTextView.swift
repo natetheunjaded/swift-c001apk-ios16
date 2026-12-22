@@ -266,6 +266,7 @@ public struct RichTextView: UIViewRepresentable {
             return defaultAction
         }
 
+        @available(iOS 17, *)
         public func textView(
             _ textView: UITextView,
             menuConfigurationFor textItem: UITextItem,
