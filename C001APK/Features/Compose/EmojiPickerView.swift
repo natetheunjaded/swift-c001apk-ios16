@@ -32,18 +32,31 @@ public struct EmojiPickerView: View {
     ]
     private static let unicodeEmojiSet = Set(unicodeEmojis)
 
+    @EnvironmentObject private var appState: AppState
+
     public let width: CGFloat?
     public let height: CGFloat
+    public var accentColor: Color?
     public let onSelect: (String) -> Void
 
     @State private var searchText = ""
     @State private var selectedCategory: Category = .coolapk
     @State private var recentItems: [String] = Self.loadRecentItems()
 
-    public init(width: CGFloat? = nil, height: CGFloat = 276, onSelect: @escaping (String) -> Void) {
+    public init(
+        width: CGFloat? = nil,
+        height: CGFloat = 276,
+        accentColor: Color? = nil,
+        onSelect: @escaping (String) -> Void
+    ) {
         self.width = width
         self.height = height
+        self.accentColor = accentColor
         self.onSelect = onSelect
+    }
+
+    private var themeColor: Color {
+        accentColor ?? appState.settings.accentColor
     }
 
     private var availableCategories: [Category] {
@@ -90,7 +103,7 @@ public struct EmojiPickerView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(isSearching ? themeColor : Color.secondary)
                 TextField("筛选表情…", text: $searchText)
                     .font(.subheadline)
                     .textFieldStyle(.plain)
@@ -110,10 +123,6 @@ public struct EmojiPickerView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background(Color(.tertiarySystemFill), in: Capsule())
-            .overlay {
-                Capsule()
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-            }
             .padding(.horizontal, 12)
             .padding(.top, 12)
             .padding(.bottom, 8)
@@ -133,10 +142,10 @@ public struct EmojiPickerView: View {
                                     .padding(.horizontal, 11)
                                     .padding(.vertical, 5)
                                     .background(
-                                        isSelected ? Color.accentColor.opacity(0.18) : Color(.tertiarySystemFill),
+                                        isSelected ? themeColor.opacity(0.18) : Color(.tertiarySystemFill),
                                         in: Capsule()
                                     )
-                                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                                    .foregroundStyle(isSelected ? themeColor : Color.secondary)
                             }
                             .buttonStyle(.plain)
                         }
@@ -178,6 +187,7 @@ public struct EmojiPickerView: View {
         }
         .frame(width: width, height: height, alignment: .top)
         .clipped()
+        .tint(themeColor)
         .onAppear {
             recentItems = Self.loadRecentItems()
         }

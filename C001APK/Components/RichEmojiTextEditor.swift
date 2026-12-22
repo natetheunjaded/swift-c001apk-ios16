@@ -28,6 +28,7 @@ public final class RichEmojiTextEditorController {
     weak var textView: RichEmojiUITextView?
     weak var coordinator: RichEmojiTextEditor.Coordinator?
     var fallbackInsert: ((String) -> Void)?
+    public var isComposing: Bool = false
 
     public init() {}
 
@@ -404,6 +405,7 @@ public struct RichEmojiTextEditor: UIViewRepresentable {
         }
 
         public func textViewDidEndEditing(_ textView: UITextView) {
+            boundController?.isComposing = false
             lastKnownSelection = textView.selectedRange
             isChangingFocus = true
             if parent.isFocused {
@@ -435,7 +437,9 @@ public struct RichEmojiTextEditor: UIViewRepresentable {
             guard let richView = textView as? RichEmojiUITextView else { return }
             lastKnownSelection = richView.selectedRange
 
-            if richView.markedTextRange == nil {
+            let composing = richView.markedTextRange != nil
+            boundController?.isComposing = composing
+            if !composing {
                 convertEmojiTokensInStorage(of: richView)
             }
 

@@ -98,6 +98,9 @@ public struct FloatingCategoryWheel<Item: Identifiable & Hashable>: UIViewRepres
     public let titleProvider: (Item) -> String
     public let isEdgeMinimized: Bool
     public let maxExpandedHeight: CGFloat
+    public let availableFocusAbove: CGFloat?
+    public let availableFocusBelow: CGFloat?
+    public let verticalRatio: Double
     public var onSelect: (Item) -> Void
     public var onReselect: ((Item) -> Void)?
     public var onFocusChanged: ((Bool) -> Void)?
@@ -110,6 +113,9 @@ public struct FloatingCategoryWheel<Item: Identifiable & Hashable>: UIViewRepres
         titleProvider: @escaping (Item) -> String,
         isEdgeMinimized: Bool = false,
         maxExpandedHeight: CGFloat = 520,
+        availableFocusAbove: CGFloat? = nil,
+        availableFocusBelow: CGFloat? = nil,
+        verticalRatio: Double = 0.0,
         onSelect: @escaping (Item) -> Void,
         onReselect: ((Item) -> Void)? = nil,
         onFocusChanged: ((Bool) -> Void)? = nil,
@@ -121,6 +127,9 @@ public struct FloatingCategoryWheel<Item: Identifiable & Hashable>: UIViewRepres
         self.titleProvider = titleProvider
         self.isEdgeMinimized = isEdgeMinimized
         self.maxExpandedHeight = maxExpandedHeight
+        self.availableFocusAbove = availableFocusAbove
+        self.availableFocusBelow = availableFocusBelow
+        self.verticalRatio = verticalRatio
         self.onSelect = onSelect
         self.onReselect = onReselect
         self.onFocusChanged = onFocusChanged
@@ -143,6 +152,9 @@ public struct FloatingCategoryWheel<Item: Identifiable & Hashable>: UIViewRepres
     public func makeUIView(context: Context) -> WheelHostView {
         let view = WheelHostView()
         view.maxExpandedHeight = maxExpandedHeight
+        view.availableFocusAbove = availableFocusAbove
+        view.availableFocusBelow = availableFocusBelow
+        view.verticalRatio = verticalRatio
         context.coordinator.attach(to: view)
         syncCoordinator(context.coordinator)
         let titles = items.map(titleProvider)
@@ -155,6 +167,9 @@ public struct FloatingCategoryWheel<Item: Identifiable & Hashable>: UIViewRepres
     public func updateUIView(_ uiView: WheelHostView, context: Context) {
         syncCoordinator(context.coordinator)
         uiView.maxExpandedHeight = maxExpandedHeight
+        uiView.availableFocusAbove = availableFocusAbove
+        uiView.availableFocusBelow = availableFocusBelow
+        uiView.verticalRatio = verticalRatio
         let titles = items.map(titleProvider)
         let ids = items.map(\.id).map { AnyHashable($0) }
         uiView.configure(itemIDs: ids, titles: titles, selectedIndex: selectedIndex, animated: true)
@@ -604,8 +619,35 @@ private final class WheelDirectionalPanGestureRecognizer: UIPanGestureRecognizer
 }
 
 @MainActor
+public enum CategoryWheelLayout {
+    public static func bottomPadding(
+        containerHeight: CGFloat,
+        wheelHeight: CGFloat,
+        minBottomInset: CGFloat,
+        verticalRatio: Double,
+        topClearance: CGFloat = 10
+    ) -> CGFloat {
+        let clampedRatio = CGFloat(min(1.0, max(0.0, verticalRatio)))
+        let maxBottom = max(minBottomInset, containerHeight - topClearance - wheelHeight)
+        return minBottomInset + clampedRatio * (maxBottom - minBottomInset)
+    }
+
+    public static func focusVerticalBounds(
+        containerHeight: CGFloat,
+        wheelHeight: CGFloat,
+        bottomPadding: CGFloat,
+        minBottomInset: CGFloat,
+        topClearance: CGFloat = 10
+    ) -> (above: CGFloat, below: CGFloat) {
+        let above = max(0, containerHeight - bottomPadding - wheelHeight - topClearance)
+        let below = max(0, bottomPadding - minBottomInset)
+        return (above, below)
+    }
+}
+
+@MainActor
 public final class WheelHostView: UIView {
-    static func compactWheelHeight(itemCount: Int, maxAvailableHeight: CGFloat = 680) -> CGFloat {
+    public static func compactWheelHeight(itemCount: Int, maxAvailableHeight: CGFloat = 680) -> CGFloat {
         guard itemCount > 1 else { return 64 }
         let visibleCount = min(itemCount, 6)
         let raw = CGFloat(visibleCount) * 38 + 24
@@ -632,6 +674,15 @@ public final class WheelHostView: UIView {
     private(set) var focusedPreviewIndex: Int?
     private var pendingEdgeMinimized: Bool?
     var maxExpandedHeight: CGFloat = 520
+    var availableFocusAbove: CGFloat?
+    var availableFocusBelow: CGFloat?
+    var verticalRatio: Double = 0.0 {
+        didSet {
+            if abs(oldValue - verticalRatio) > 0.001 {
+                setNeedsLayout()
+            }
+        }
+    }
 
     var onEdgeStateSync: ((Bool) -> Void)?
     var onFocusForcedReset: (() -> Void)?
@@ -652,10 +703,40 @@ public final class WheelHostView: UIView {
         return scrollView.contentOffset.y / scrollStep
     }
 
+    private var effectiveMaxFocusSpanHeight: CGFloat {
+        if let above = availableFocusAbove, let below = availableFocusBelow {
+            return max(bounds.height, bounds.height + above + below)
+        }
+        return maxExpandedHeight
+    }
+
     private var expandedStep: CGFloat {
         guard itemCount > 1 else { return scrollStep }
-        let usableSpan = max(160, maxExpandedHeight - 160)
+        let usableSpan: CGFloat
+        if availableFocusAbove != nil, availableFocusBelow != nil {
+            usableSpan = max(120, effectiveMaxFocusSpanHeight - 76)
+        } else {
+            usableSpan = max(160, maxExpandedHeight - 160)
+        }
         return max(30, min(46, usableSpan / CGFloat(itemCount - 1)))
+    }
+
+    private func restingFocalY(for height: CGFloat) -> CGFloat {
+        let defaultMidY = height * 0.5
+        let clampedRatio = CGFloat(min(1.0, max(0.0, verticalRatio)))
+        let topAnchorY = min(defaultMidY, 44)
+        return defaultMidY * (1 - clampedRatio) + topAnchorY * clampedRatio
+    }
+
+    private var expandedFirstCenterY: CGFloat {
+        guard itemCount > 0 else { return bounds.midY }
+        let span = CGFloat(max(0, itemCount - 1)) * expandedStep
+        let minTopY: CGFloat = -(availableFocusAbove ?? max(0, maxExpandedHeight - bounds.height)) + 22
+        let maxBottomY: CGFloat = bounds.height + (availableFocusBelow ?? 0) - 22
+        let desiredCenterY = restingFocalY(for: bounds.height)
+        let desiredBottomY = desiredCenterY + span * 0.5
+        let clampedBottomY = min(maxBottomY, max(minTopY + span, desiredBottomY))
+        return clampedBottomY - span
     }
 
     private var expandedContainerHeight: CGFloat {
@@ -741,22 +822,28 @@ public final class WheelHostView: UIView {
 
     public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         if isEdgeMinimized && !isDialFocused {
-            let top = bounds.midY - 68
-            let bottom = min(bounds.height + 8, bounds.midY + 68)
-            let hitRect = CGRect(x: bounds.width - 42, y: top, width: 60, height: max(96, bottom - top))
-            return hitRect.contains(point)
-        }
-        if isDialFocused {
-            let expandExtra = max(0, expandedContainerHeight - bounds.height)
-            let focusRect = CGRect(
-                x: -60,
-                y: -expandExtra - 24,
-                width: bounds.width + 78,
-                height: bounds.height + expandExtra + 40
+            let pillFrameInHost = edgeIndicatorView.convert(
+                CGRect(x: -8, y: -2, width: 28, height: 110),
+                to: self
             )
-            return focusRect.contains(point)
+            return pillFrameInHost.contains(point)
         }
-        return bounds.insetBy(dx: -8, dy: -4).contains(point)
+
+        var unionRect = CGRect.null
+        for itemView in itemViews where !itemView.isHidden && itemView.alpha >= 0.04 {
+            unionRect = unionRect.union(itemView.visualHitRect(in: self))
+        }
+        guard !unionRect.isNull else { return false }
+
+        let minX = min(bounds.width - 20, unionRect.minX) - 2
+        let maxX = bounds.width + 8
+        let continuousHitRect = CGRect(
+            x: minX,
+            y: unionRect.minY - 2,
+            width: max(22, maxX - minX),
+            height: unionRect.height + 4
+        )
+        return continuousHitRect.contains(point)
     }
 
     func stopAnimations() {
@@ -833,15 +920,16 @@ public final class WheelHostView: UIView {
         super.layoutSubviews()
         scrollView.frame = bounds
 
+        let focalY = restingFocalY(for: bounds.height)
         let savedStageTransform = stageView.transform
         stageView.transform = .identity
         stageView.frame = bounds
-        centerPointerDot.frame = CGRect(x: bounds.width - 4.5, y: bounds.midY - 2.25, width: 4.5, height: 4.5)
+        centerPointerDot.frame = CGRect(x: bounds.width - 4.5, y: focalY - 2.25, width: 4.5, height: 4.5)
         stageView.transform = savedStageTransform
 
         let savedEdgeTransform = edgeIndicatorView.transform
         edgeIndicatorView.transform = .identity
-        edgeIndicatorView.frame = CGRect(x: bounds.width + 12 - 18, y: bounds.midY - 53, width: 18, height: 106)
+        edgeIndicatorView.frame = CGRect(x: bounds.width + 12 - 18, y: focalY - 53, width: 18, height: 106)
         edgeTopTick.frame = CGRect(x: 14.75, y: 6, width: 2.5, height: 10)
         edgeMainPill.frame = CGRect(x: 14, y: 21, width: 4, height: 64)
         edgeBottomTick.frame = CGRect(x: 14.75, y: 90, width: 2.5, height: 10)
@@ -1034,17 +1122,12 @@ public final class WheelHostView: UIView {
     }
 
     private func expandedCenterY(for index: Int) -> CGFloat {
-        let bottomAnchorY = bounds.height - 22
-        return bottomAnchorY - CGFloat(max(0, itemCount - 1 - index)) * expandedStep
+        expandedFirstCenterY + CGFloat(max(0, index)) * expandedStep
     }
 
     func expandedItemIndex(atY touchY: CGFloat) -> Int {
-        guard itemCount > 0 else { return 0 }
-        let step = expandedStep
-        guard step > 0 else { return 0 }
-        let bottomAnchorY = bounds.height - 22
-        let distFromBottom = (bottomAnchorY - touchY) / step
-        let rawIdx = (itemCount - 1) - Int(round(distFromBottom))
+        guard itemCount > 0, expandedStep > 0 else { return 0 }
+        let rawIdx = Int(round((touchY - expandedFirstCenterY) / expandedStep))
         return clampedIndex(rawIdx)
     }
 
@@ -1067,9 +1150,10 @@ public final class WheelHostView: UIView {
         guard width > 1, height > 1 else { return }
 
         let f = max(0, min(1, focusProgress))
-        let midY = height * 0.5
+        let midY = restingFocalY(for: height)
         let itemWidth = max(60, width - 8)
-        let fadeHorizon = max(2.35, midY / scrollStep + 0.15)
+        let upperHorizon = max(1.35, midY / scrollStep + 0.20)
+        let lowerHorizon = max(2.35, (height - midY) / scrollStep + 0.15)
         let activeFocusIdx = CGFloat(focusedPreviewIndex ?? committedIndex)
 
         let restingNormal = UIColor.label.resolvedColor(with: traitCollection).withAlphaComponent(0.84)
@@ -1080,8 +1164,9 @@ public final class WheelHostView: UIView {
         for (idx, itemView) in itemViews.enumerated() {
             let dist = CGFloat(idx) - continuousIndex
             let absDist = abs(dist)
+            let horizon = dist < 0 ? upperHorizon : lowerHorizon
 
-            if f <= 0.005 && absDist > fadeHorizon {
+            if f <= 0.005 && absDist > horizon {
                 itemView.isHidden = true
                 continue
             }
@@ -1094,10 +1179,10 @@ public final class WheelHostView: UIView {
             let compactAlpha: CGFloat
             if absDist <= 0.42 {
                 compactAlpha = 1.0
-            } else if absDist >= fadeHorizon {
+            } else if absDist >= horizon {
                 compactAlpha = 0
             } else {
-                let normalized = (absDist - 0.42) / (fadeHorizon - 0.42)
+                let normalized = (absDist - 0.42) / max(0.01, horizon - 0.42)
                 compactAlpha = max(0, pow(1.0 - normalized, 1.38))
             }
 
@@ -1143,8 +1228,8 @@ public final class WheelHostView: UIView {
             return
         }
 
-        let minStep = max(0, Int(floor((continuousIndex - fadeHorizon) * 4.0)))
-        let maxStep = min((itemCount - 1) * 4, Int(ceil((continuousIndex + fadeHorizon) * 4.0)))
+        let minStep = max(0, Int(floor((continuousIndex - upperHorizon) * 4.0)))
+        let maxStep = min((itemCount - 1) * 4, Int(ceil((continuousIndex + lowerHorizon) * 4.0)))
         var tickCursor = 0
 
         if minStep <= maxStep {
@@ -1153,14 +1238,15 @@ public final class WheelHostView: UIView {
                 let stepPos = CGFloat(q) * 0.25
                 let dist = stepPos - continuousIndex
                 let absDist = abs(dist)
-                guard absDist <= fadeHorizon else { continue }
+                let horizon = dist < 0 ? upperHorizon : lowerHorizon
+                guard absDist <= horizon else { continue }
 
                 let tickView = minorTickViews[tickCursor]
                 tickCursor += 1
                 tickView.isHidden = false
 
                 let y = midY + dist * scrollStep
-                let normalized = min(1, absDist / fadeHorizon)
+                let normalized = min(1, absDist / horizon)
                 let edgeAlpha = max(0, 1.0 - normalized) * minorVisibility
                 tickView.frame = CGRect(x: itemWidth - 5, y: y - 0.6, width: 5, height: 1.2)
                 tickView.backgroundColor = restingTick.withAlphaComponent(0.38 * edgeAlpha)
@@ -1178,6 +1264,7 @@ public final class WheelHostView: UIView {
         private let majorTick = UIView()
         private var lastBoldState = false
         private var didConfigureBounds = false
+        private var measuredRestingWidth: CGFloat = 0
 
         init(title: String) {
             super.init(frame: .zero)
@@ -1191,6 +1278,7 @@ public final class WheelHostView: UIView {
             label.minimumScaleFactor = 0.80
             label.lineBreakMode = .byTruncatingTail
             addSubview(label)
+            measuredRestingWidth = min(162, ceil(label.sizeThatFits(CGSize(width: 162, height: 36)).width))
 
             majorTick.layer.cornerRadius = 1.25
             addSubview(majorTick)
@@ -1209,6 +1297,15 @@ public final class WheelHostView: UIView {
             bounds = CGRect(x: 0, y: 0, width: width, height: height)
             label.frame = CGRect(x: 0, y: 0, width: width - 22, height: height)
             layer.anchorPoint = CGPoint(x: 1.0, y: 0.5)
+        }
+
+        func visualHitRect(in targetView: UIView) -> CGRect {
+            updateBoundsIfNeeded()
+            let scaleBoost: CGFloat = lastBoldState ? 1.28 : 1.0
+            let textW = min(bounds.width - 22, max(20, measuredRestingWidth * scaleBoost))
+            let minX = max(0, (bounds.width - 22) - textW - 6)
+            let localRect = CGRect(x: minX, y: 2, width: (bounds.width - minX) + 4, height: bounds.height - 4)
+            return convert(localRect, to: targetView)
         }
 
         func applyWheelState(
@@ -1299,6 +1396,9 @@ public struct CategoryWheelDock<Item: Identifiable & Hashable>: View where Item.
     public let titleProvider: (Item) -> String
     public let isEdgeMinimized: Bool
     public let maxExpandedHeight: CGFloat
+    public let availableFocusAbove: CGFloat?
+    public let availableFocusBelow: CGFloat?
+    public let verticalRatio: Double
     public var onSelect: (Item) -> Void
     public var onReselect: ((Item) -> Void)?
     public var onFocusChanged: ((Bool) -> Void)?
@@ -1311,6 +1411,9 @@ public struct CategoryWheelDock<Item: Identifiable & Hashable>: View where Item.
         titleProvider: @escaping (Item) -> String,
         isEdgeMinimized: Bool = false,
         maxExpandedHeight: CGFloat = 520,
+        availableFocusAbove: CGFloat? = nil,
+        availableFocusBelow: CGFloat? = nil,
+        verticalRatio: Double = 0.0,
         onSelect: @escaping (Item) -> Void,
         onReselect: ((Item) -> Void)? = nil,
         onFocusChanged: ((Bool) -> Void)? = nil,
@@ -1322,6 +1425,9 @@ public struct CategoryWheelDock<Item: Identifiable & Hashable>: View where Item.
         self.titleProvider = titleProvider
         self.isEdgeMinimized = isEdgeMinimized
         self.maxExpandedHeight = maxExpandedHeight
+        self.availableFocusAbove = availableFocusAbove
+        self.availableFocusBelow = availableFocusBelow
+        self.verticalRatio = verticalRatio
         self.onSelect = onSelect
         self.onReselect = onReselect
         self.onFocusChanged = onFocusChanged
@@ -1341,6 +1447,9 @@ public struct CategoryWheelDock<Item: Identifiable & Hashable>: View where Item.
             titleProvider: titleProvider,
             isEdgeMinimized: isEdgeMinimized,
             maxExpandedHeight: maxExpandedHeight,
+            availableFocusAbove: availableFocusAbove,
+            availableFocusBelow: availableFocusBelow,
+            verticalRatio: verticalRatio,
             onSelect: onSelect,
             onReselect: onReselect,
             onFocusChanged: onFocusChanged,
@@ -1359,16 +1468,31 @@ private struct BottomCategoryWheelModifier<Item: Identifiable & Hashable>: ViewM
     let selection: Item?
     let titleProvider: (Item) -> String
     let isEdgeMinimized: Bool
+    let bottomInset: CGFloat
     let onSelect: (Item) -> Void
     let onReselect: ((Item) -> Void)?
     let onExpandFromEdge: (() -> Void)?
     let onMinimizeToEdge: (() -> Void)?
 
+    @AppStorage(SettingsStore.categoryWheelVerticalOffsetRatioKey) private var verticalOffsetRatio: Double = 0.0
     @State private var containerHeight: CGFloat = 680
     @State private var isWheelFocused = false
 
     func body(content: Content) -> some View {
         let shouldShow = isVisible && items.count > 1
+        let compactHeight = WheelHostView.compactWheelHeight(itemCount: items.count, maxAvailableHeight: containerHeight)
+        let resolvedBottomPadding = CategoryWheelLayout.bottomPadding(
+            containerHeight: containerHeight,
+            wheelHeight: compactHeight,
+            minBottomInset: bottomInset,
+            verticalRatio: verticalOffsetRatio
+        )
+        let focusBounds = CategoryWheelLayout.focusVerticalBounds(
+            containerHeight: containerHeight,
+            wheelHeight: compactHeight,
+            bottomPadding: resolvedBottomPadding,
+            minBottomInset: bottomInset
+        )
         content
             .compatOnGeometryChange(for: CGFloat.self) { geo in
                 geo.size.height
@@ -1399,6 +1523,9 @@ private struct BottomCategoryWheelModifier<Item: Identifiable & Hashable>: ViewM
                             titleProvider: titleProvider,
                             isEdgeMinimized: isEdgeMinimized,
                             maxExpandedHeight: containerHeight,
+                            availableFocusAbove: focusBounds.above,
+                            availableFocusBelow: focusBounds.below,
+                            verticalRatio: verticalOffsetRatio,
                             onSelect: onSelect,
                             onReselect: onReselect,
                             onFocusChanged: { focused in
@@ -1408,7 +1535,7 @@ private struct BottomCategoryWheelModifier<Item: Identifiable & Hashable>: ViewM
                             onMinimizeToEdge: onMinimizeToEdge
                         )
                         .padding(.trailing, 16)
-                        .padding(.bottom, 12)
+                        .padding(.bottom, resolvedBottomPadding)
                         .transition(
                             .opacity
                                 .combined(with: .scale(scale: 0.84, anchor: .bottomTrailing))
@@ -1421,6 +1548,40 @@ private struct BottomCategoryWheelModifier<Item: Identifiable & Hashable>: ViewM
     }
 }
 
+public struct FloatingPublishButton: View {
+    public let accessibilityLabel: String
+    public let isEnabled: Bool
+    public let action: () -> Void
+
+    public init(
+        accessibilityLabel: String = "发布动态",
+        isEnabled: Bool = true,
+        action: @escaping () -> Void
+    ) {
+        self.accessibilityLabel = accessibilityLabel
+        self.isEnabled = isEnabled
+        self.action = action
+    }
+
+    public var body: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: "square.and.pencil")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(.tint)
+                .frame(width: 48, height: 48)
+                .contentShape(Circle())
+                .compatGlassCircle(interactive: true)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.45)
+        .accessibilityLabel(accessibilityLabel)
+    }
+}
+
 public extension View {
     /// Attaches a bottom-right UIKit 120Hz flat vertical category wheel overlay
     /// with full-screen focus dim, smooth cloud insertion/removal, and scroll edge-morphing animations.
@@ -1430,6 +1591,7 @@ public extension View {
         selection: Item?,
         titleProvider: @escaping (Item) -> String,
         isEdgeMinimized: Bool = false,
+        bottomInset: CGFloat = 12,
         onSelect: @escaping (Item) -> Void,
         onReselect: ((Item) -> Void)? = nil,
         onExpandFromEdge: (() -> Void)? = nil,
@@ -1442,6 +1604,7 @@ public extension View {
                 selection: selection,
                 titleProvider: titleProvider,
                 isEdgeMinimized: isEdgeMinimized,
+                bottomInset: bottomInset,
                 onSelect: onSelect,
                 onReselect: onReselect,
                 onExpandFromEdge: onExpandFromEdge,
@@ -2251,12 +2414,17 @@ public final class EntityHeaderScrollCoordinator<TabKey: Hashable>: ObservableOb
 
     private var activeTab: TabKey?
 
+    private var autoExpandWheelOnScroll: Bool
+
     public init(
         initialHeaderHeight: CGFloat = 100,
         initialStripHeight: CGFloat = 52
     ) {
+        let autoExpand = SettingsStore.isAutoExpandCategoryWheelEnabled
         self.headerHeight = initialHeaderHeight
         self.stripHeight = initialStripHeight
+        self.autoExpandWheelOnScroll = autoExpand
+        self.isWheelEdgeMinimized = !autoExpand
     }
 
     public func activateInitialTab(_ tab: TabKey, replacingPlaceholder: Bool = false) {
@@ -2339,13 +2507,38 @@ public final class EntityHeaderScrollCoordinator<TabKey: Hashable>: ObservableOb
         let saved = offsetsByTab[tab] ?? 0
         let savedAtBottom = isAtBottomByTab[tab] ?? false
         previousScrollOffsetByTab[tab] = saved
-        wheelManualExpandFloorOffset = savedAtBottom && saved > 18 ? saved : nil
+        if autoExpandWheelOnScroll {
+            wheelManualExpandFloorOffset = savedAtBottom && saved > 18 ? saved : nil
+        } else {
+            wheelManualExpandFloorOffset = isWheelEdgeMinimized ? nil : saved
+        }
         let collapseLimit = max(headerHeight + 24, 160)
         let visualTarget = saved > collapseLimit ? collapseLimit : saved
         withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
             scrollOffset = visualTarget
             updateNavCollapsed(for: saved, animated: false)
-            isWheelEdgeMinimized = (saved > 60) && !savedAtBottom
+            if autoExpandWheelOnScroll {
+                isWheelEdgeMinimized = (saved > 60) && !savedAtBottom
+            }
+        }
+    }
+
+    public func syncAutoExpandWheel(_ enabled: Bool) {
+        guard autoExpandWheelOnScroll != enabled else { return }
+        autoExpandWheelOnScroll = enabled
+        if enabled {
+            let saved = activeTab.flatMap { offsetsByTab[$0] } ?? scrollOffset
+            let savedAtBottom = activeTab.flatMap { isAtBottomByTab[$0] } ?? false
+            wheelManualExpandFloorOffset = savedAtBottom && saved > 18 ? saved : nil
+            let shouldMinimize = (saved > 60) && !savedAtBottom
+            if isWheelEdgeMinimized != shouldMinimize {
+                isWheelEdgeMinimized = shouldMinimize
+            }
+        } else {
+            wheelManualExpandFloorOffset = nil
+            if !isWheelEdgeMinimized {
+                isWheelEdgeMinimized = true
+            }
         }
     }
 
@@ -2365,16 +2558,21 @@ public final class EntityHeaderScrollCoordinator<TabKey: Hashable>: ObservableOb
 
     private func updateWheelEdgeMinimized(offset: CGFloat, delta: CGFloat, isAtBottom: Bool) {
         if offset <= 18 || isAtBottom {
-            wheelManualExpandFloorOffset = (isAtBottom && offset > 18) ? offset : nil
-            if isWheelEdgeMinimized {
-                isWheelEdgeMinimized = false
+            if autoExpandWheelOnScroll {
+                wheelManualExpandFloorOffset = (isAtBottom && offset > 18) ? offset : nil
+                if isWheelEdgeMinimized {
+                    isWheelEdgeMinimized = false
+                }
+            } else if !isWheelEdgeMinimized {
+                let nextFloor = (isAtBottom && offset > 18) ? offset : 0
+                wheelManualExpandFloorOffset = min(wheelManualExpandFloorOffset ?? nextFloor, nextFloor)
             }
             return
         }
 
         if delta > 0 {
             let canMinimizeFromFloor = wheelManualExpandFloorOffset.map { offset >= $0 + 28 }
-                ?? (offset > 44 && delta > 2)
+                ?? (autoExpandWheelOnScroll ? (offset > 44 && delta > 2) : true)
             if canMinimizeFromFloor {
                 wheelManualExpandFloorOffset = nil
                 if !isWheelEdgeMinimized {
@@ -2465,6 +2663,7 @@ public struct PinnedEntityHeaderOverlay<TabKey: Hashable, Header: View, TabStrip
     public let pinnedTopClearance: CGFloat
     @ViewBuilder public let header: Header
     @ViewBuilder public let tabStrip: TabStrip
+    @EnvironmentObject private var appState: AppState
 
     public init(
         coordinator: EntityHeaderScrollCoordinator<TabKey>,
@@ -2526,6 +2725,12 @@ public struct PinnedEntityHeaderOverlay<TabKey: Hashable, Header: View, TabStrip
             hasHeader: hasHeader,
             pinnedTopClearance: pinnedTopClearance
         ))
+        .onAppear {
+            coordinator.syncAutoExpandWheel(appState.settings.autoExpandCategoryWheelOnScroll)
+        }
+        .onChange(of: appState.settings.autoExpandCategoryWheelOnScroll) { _, enabled in
+            coordinator.syncAutoExpandWheel(enabled)
+        }
     }
 }
 

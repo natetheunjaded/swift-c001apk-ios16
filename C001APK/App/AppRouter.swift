@@ -526,15 +526,512 @@ public struct MediaViewerPresentation: Identifiable, Hashable, Sendable {
     }
 }
 
+public enum ComposeTargetKind: String, Hashable, Sendable {
+    case tag
+    case product = "product_phone"
+    case apk
+    case question
+    case dyh
+}
+
+public struct ComposeTargetContext: Hashable, Sendable {
+    public var kind: ComposeTargetKind?
+    public var id: String
+    public var title: String
+    public var logo: String
+    public var subTabs: [ProductSubTabMetadata]
+    public var defaultSubTabID: String
+    public var defaultSubTabTitle: String
+    public var allowRating: Bool
+    public var preferredPublishKind: FeedPublishKind
+    public var defaultTags: [String]
+    public var defaultDyhID: String
+    public var defaultDyhTitle: String
+    public var ershouTypeID: String
+    public var ershouProductID: String
+    public var questionID: String
+    public var questionTitle: String
+
+    public init(
+        kind: ComposeTargetKind? = nil,
+        id: String = "",
+        title: String = "",
+        logo: String = "",
+        subTabs: [ProductSubTabMetadata] = [],
+        defaultSubTabID: String = "",
+        defaultSubTabTitle: String = "",
+        allowRating: Bool = false,
+        preferredPublishKind: FeedPublishKind = .feed,
+        defaultTags: [String] = [],
+        defaultDyhID: String = "",
+        defaultDyhTitle: String = "",
+        ershouTypeID: String = "",
+        ershouProductID: String = "",
+        questionID: String = "",
+        questionTitle: String = ""
+    ) {
+        self.kind = kind
+        self.id = id
+        self.title = title
+        self.logo = logo
+        self.subTabs = subTabs
+        self.defaultSubTabID = defaultSubTabID
+        self.defaultSubTabTitle = defaultSubTabTitle
+        self.allowRating = allowRating
+        self.preferredPublishKind = preferredPublishKind
+        self.defaultTags = defaultTags
+        self.defaultDyhID = defaultDyhID
+        self.defaultDyhTitle = defaultDyhTitle
+        self.ershouTypeID = ershouTypeID
+        self.ershouProductID = ershouProductID
+        self.questionID = questionID
+        self.questionTitle = questionTitle
+    }
+}
+
+public enum ComposeContextResolver: Sendable {
+    public static func forTopic(
+        tag: String,
+        topic: TopicItem?,
+        activeTab: HomeSection?,
+        allTabs: [HomeSection]
+    ) -> ComposeTargetContext {
+        let baseTag = TopicItem.cleanTitle((topic?.title.isEmpty == false ? topic!.title : tag))
+        var resolvedTag = baseTag
+        var extraTags: [String] = []
+        var preferredKind: FeedPublishKind = .feed
+
+        if let tab = activeTab {
+            let params = queryParams(from: tab.url)
+            if let fabNode = params["fabTargetNode"],
+               let subTopic = parseTopicNodeName(from: fabNode),
+               subTopic != baseTag {
+                resolvedTag = subTopic
+            } else if let explicitTag = params["tag"].map(TopicItem.cleanTitle),
+                      !explicitTag.isEmpty,
+                      explicitTag != baseTag,
+                      isSubTopicURL(tab.url) {
+                resolvedTag = explicitTag
+            } else if let filterTag = params["filterTag"].map(TopicItem.cleanTitle),
+                      !filterTag.isEmpty,
+                      filterTag != baseTag {
+                extraTags.append(filterTag)
+            }
+
+            if isRatingTab(title: tab.title, url: tab.url) {
+                preferredKind = .rating
+            } else if isArticleTab(title: tab.title, url: tab.url) {
+                preferredKind = .article
+            } else if isErshouTab(title: tab.title, url: tab.url) {
+                preferredKind = .ershou
+            }
+        }
+
+        let canRate = (topic?.allowRate == true)
+            || (topic?.openRate == true)
+            || allTabs.contains(where: { isRatingTab(title: $0.title, url: $0.url) })
+            || preferredKind == .rating
+
+        let resolvedTopicID: String = {
+            if resolvedTag == baseTag,
+               let tid = topic?.id.trimmingCharacters(in: .whitespacesAndNewlines),
+               !tid.isEmpty,
+               !tid.hasPrefix("topic-"),
+               tid.allSatisfy(\.isNumber) {
+                return tid
+            }
+            return resolvedTag
+        }()
+
+        return ComposeTargetContext(
+            kind: resolvedTag.isEmpty ? nil : .tag,
+            id: resolvedTopicID,
+            title: resolvedTag,
+            logo: topic?.logo ?? "",
+            allowRating: canRate,
+            preferredPublishKind: preferredKind,
+            defaultTags: extraTags,
+            ershouProductID: topic?.bindProductID ?? ""
+        )
+    }
+
+    public static func forProduct(
+        productID: String,
+        initialTitle: String?,
+        product: ProductItem?,
+        selectedChipTitle: String,
+        selectedChipID: String
+    ) -> ComposeTargetContext {
+        let resolvedID = (product?.id.isEmpty == false && product?.id != "0") ? product!.id : productID
+        let resolvedTitle = (product?.title.isEmpty == false ? product!.title : (initialTitle ?? ""))
+        let params = queryParams(from: selectedChipID)
+
+        if let fabNode = params["fabTargetNode"],
+           let subTopic = parseTopicNodeName(from: fabNode) {
+            return ComposeTargetContext(
+                kind: .tag,
+                id: subTopic,
+                title: subTopic,
+                logo: product?.logo ?? "",
+                allowRating: product?.allowRate ?? false,
+                preferredPublishKind: .feed,
+                ershouProductID: resolvedID
+            )
+        }
+
+        if let explicitTag = params["tag"].map(TopicItem.cleanTitle),
+           !explicitTag.isEmpty,
+           isSubTopicURL(selectedChipID),
+           !selectedChipID.lowercased().contains("product/feedlist"),
+           !selectedChipID.lowercased().contains("productfeedlist") {
+            return ComposeTargetContext(
+                kind: .tag,
+                id: explicitTag,
+                title: explicitTag,
+                logo: product?.logo ?? "",
+                allowRating: product?.allowRate ?? false,
+                preferredPublishKind: .feed,
+                ershouProductID: resolvedID
+            )
+        }
+
+        var matchedSubTabID = ""
+        var matchedSubTabTitle = ""
+        let subTabs = product?.subTabs ?? []
+        let urlSubID = params["sub_id"] ?? params["tsubid"] ?? ""
+        if ["1", "2", "3", "4", "5", "6"].contains(urlSubID) {
+            matchedSubTabID = urlSubID
+            matchedSubTabTitle = subTabs.first(where: { $0.pageName == urlSubID })?.title ?? selectedChipTitle
+        } else if let byTitle = subTabs.first(where: { $0.title == selectedChipTitle && ["1", "2", "3", "4", "5", "6"].contains($0.pageName) }) {
+            matchedSubTabID = byTitle.pageName
+            matchedSubTabTitle = byTitle.title
+        }
+
+        var preferredKind: FeedPublishKind = .feed
+        if isRatingTab(title: selectedChipTitle, url: selectedChipID) {
+            preferredKind = .rating
+        } else if isArticleTab(title: selectedChipTitle, url: selectedChipID) {
+            preferredKind = .article
+        } else if isErshouTab(title: selectedChipTitle, url: selectedChipID) {
+            preferredKind = .ershou
+        }
+
+        return ComposeTargetContext(
+            kind: resolvedID.isEmpty ? nil : .product,
+            id: resolvedID,
+            title: resolvedTitle,
+            logo: product?.logo ?? "",
+            subTabs: subTabs,
+            defaultSubTabID: matchedSubTabID,
+            defaultSubTabTitle: matchedSubTabTitle,
+            allowRating: product?.allowRate ?? true,
+            preferredPublishKind: preferredKind,
+            ershouProductID: resolvedID
+        )
+    }
+
+    public static func forApp(appID: String, initialTitle: String?, app: AppItem?) -> ComposeTargetContext {
+        let resolvedID = (app?.id.isEmpty == false && app?.id != "0") ? app!.id : appID
+        let resolvedTitle = (app?.title.isEmpty == false ? app!.title : (initialTitle ?? "应用"))
+        return ComposeTargetContext(
+            kind: resolvedID.isEmpty ? nil : .apk,
+            id: resolvedID,
+            title: resolvedTitle,
+            logo: app?.logo ?? "",
+            allowRating: app?.allowRating ?? false,
+            preferredPublishKind: .comment
+        )
+    }
+
+    public static func forDyh(dyhID: String, initialTitle: String?, dyh: DyhItem?) -> ComposeTargetContext {
+        let resolvedID = (dyh?.id.isEmpty == false && dyh?.id != "0") ? dyh!.id : dyhID
+        let resolvedTitle = (dyh?.title.isEmpty == false ? dyh!.title : (initialTitle ?? ""))
+        return ComposeTargetContext(
+            preferredPublishKind: .feed,
+            defaultDyhID: resolvedID,
+            defaultDyhTitle: resolvedTitle
+        )
+    }
+
+    public static func forCoolPic(tag: String) -> ComposeTargetContext {
+        let clean = TopicItem.cleanTitle(tag)
+        let targetTag = (clean.isEmpty || clean == "全部") ? "酷图" : clean
+        return ComposeTargetContext(
+            kind: .tag,
+            id: targetTag,
+            title: targetTag,
+            preferredPublishKind: .feed
+        )
+    }
+
+    public static func forQuestion(id: String, title: String) -> ComposeTargetContext {
+        ComposeTargetContext(
+            preferredPublishKind: .answer,
+            questionID: id,
+            questionTitle: title
+        )
+    }
+
+    public static func forHomeTab(tab: HomeTabType, selectedSubCategory: HomeSection?) -> ComposeTargetContext? {
+        if let selectedSubCategory,
+           let pageCtx = forPage(
+               link: selectedSubCategory.url,
+               pageTitle: selectedSubCategory.title,
+               activeTab: selectedSubCategory,
+               metadata: nil
+           ) {
+            return pageCtx
+        }
+        switch tab {
+        case .coolpic:
+            return forCoolPic(tag: selectedSubCategory?.title ?? "酷图")
+        case .secondHand:
+            return ComposeTargetContext(preferredPublishKind: .ershou)
+        default:
+            return nil
+        }
+    }
+
+    public static func forPage(
+        link: String,
+        pageTitle: String,
+        activeTab: HomeSection?,
+        metadata: PagePublishMetadata?
+    ) -> ComposeTargetContext? {
+        let activeURL = (activeTab?.url.isEmpty == false ? activeTab!.url : link)
+        let params = queryParams(from: activeURL)
+        let preferredErshou = (metadata?.isErshouPage == true)
+            || isErshouTab(title: activeTab?.title ?? pageTitle, url: activeURL)
+        let dyhID = [metadata?.dyhID ?? "", params["dyhId"] ?? ""].first { !$0.isEmpty } ?? ""
+
+        let nodeCandidates = [metadata?.fabTargetNode ?? "", params["fabTargetNode"] ?? ""].filter { !$0.isEmpty }
+        for node in nodeCandidates {
+            if let topicName = parseTopicNodeName(from: node) {
+                return ComposeTargetContext(
+                    kind: .tag,
+                    id: topicName,
+                    title: topicName,
+                    preferredPublishKind: preferredErshou ? .ershou : .feed,
+                    defaultDyhID: dyhID
+                )
+            }
+            if let productID = parsePrefixedID(from: node, prefixes: ["product_phone-", "product-"]) {
+                return ComposeTargetContext(
+                    kind: .product,
+                    id: productID,
+                    title: pageTitle.isEmpty ? "数码产品" : pageTitle,
+                    allowRating: true,
+                    preferredPublishKind: preferredErshou ? .ershou : .feed,
+                    defaultDyhID: dyhID,
+                    ershouProductID: productID
+                )
+            }
+            if let apkID = parsePrefixedID(from: node, prefixes: ["apk-"]) {
+                return ComposeTargetContext(
+                    kind: .apk,
+                    id: apkID,
+                    title: pageTitle.isEmpty ? "应用" : pageTitle,
+                    preferredPublishKind: .comment,
+                    defaultDyhID: dyhID
+                )
+            }
+        }
+
+        if let fabURL = metadata?.fabURL, !fabURL.isEmpty,
+           let linkTarget = FeedLink.resolve(fabURL) {
+            if case let .topic(tag) = linkTarget {
+                let clean = TopicItem.cleanTitle(tag)
+                if !clean.isEmpty {
+                    return ComposeTargetContext(kind: .tag, id: clean, title: clean, preferredPublishKind: preferredErshou ? .ershou : .feed, defaultDyhID: dyhID)
+                }
+            } else if case let .product(pid) = linkTarget {
+                return ComposeTargetContext(kind: .product, id: pid, title: pageTitle, allowRating: true, preferredPublishKind: preferredErshou ? .ershou : .feed, defaultDyhID: dyhID, ershouProductID: pid)
+            }
+        }
+
+        let resolvedTarget = FeedLink.resolve(activeURL)
+        switch resolvedTarget {
+        case let .topic(tag):
+            let clean = TopicItem.cleanTitle(tag)
+            if !clean.isEmpty {
+                return ComposeTargetContext(kind: .tag, id: clean, title: clean, preferredPublishKind: preferredErshou ? .ershou : .feed, defaultDyhID: dyhID)
+            }
+        case let .product(pid):
+            return ComposeTargetContext(kind: .product, id: pid, title: pageTitle, allowRating: true, preferredPublishKind: preferredErshou ? .ershou : .feed, defaultDyhID: dyhID, ershouProductID: pid)
+        case let .app(aid):
+            return ComposeTargetContext(kind: .apk, id: aid, title: pageTitle, preferredPublishKind: .comment, defaultDyhID: dyhID)
+        case let .dyh(did):
+            return ComposeTargetContext(preferredPublishKind: .feed, defaultDyhID: did, defaultDyhTitle: pageTitle)
+        default:
+            break
+        }
+
+        let tagCandidate = [
+            params["filterTag"],
+            params["tag"],
+            metadata?.filterTag,
+            extractBoardTag(from: activeURL)
+        ].compactMap { $0 }.map(TopicItem.cleanTitle).first { !$0.isEmpty && $0 != "全部" }
+
+        if let tagCandidate {
+            return ComposeTargetContext(
+                kind: .tag,
+                id: tagCandidate,
+                title: tagCandidate,
+                preferredPublishKind: preferredErshou ? .ershou : .feed,
+                defaultDyhID: dyhID
+            )
+        }
+
+        if let orKeywords = ([params["orTagKeywords"], metadata?.orTagKeywords].compactMap { $0 }.first { !$0.isEmpty }) {
+            let firstTag = orKeywords
+                .split(whereSeparator: { $0 == "," || $0 == "|" || $0 == " " })
+                .map { TopicItem.cleanTitle(String($0)) }
+                .first { !$0.isEmpty }
+            if let firstTag {
+                return ComposeTargetContext(
+                    kind: .tag,
+                    id: firstTag,
+                    title: firstTag,
+                    preferredPublishKind: preferredErshou ? .ershou : .feed,
+                    defaultDyhID: dyhID
+                )
+            }
+        }
+
+        if preferredErshou || !dyhID.isEmpty {
+            return ComposeTargetContext(
+                preferredPublishKind: preferredErshou ? .ershou : .feed,
+                defaultDyhID: dyhID
+            )
+        }
+
+        return nil
+    }
+
+    private static func parseTopicNodeName(from rawNode: String) -> String? {
+        let trimmed = rawNode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.lowercased().hasPrefix("topic-") else { return nil }
+        let suffix = TopicItem.cleanTitle(String(trimmed.dropFirst("topic-".count)))
+        return suffix.isEmpty ? nil : suffix
+    }
+
+    private static func parsePrefixedID(from raw: String, prefixes: [String]) -> String? {
+        let lower = raw.lowercased()
+        for prefix in prefixes where lower.hasPrefix(prefix) {
+            let rest = String(raw.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !rest.isEmpty { return rest }
+        }
+        return nil
+    }
+
+    private static func extractBoardTag(from link: String) -> String? {
+        guard let range = link.range(of: "/board/") else { return nil }
+        let tail = String(link[range.upperBound...])
+            .split(whereSeparator: { $0 == "?" || $0 == "&" || $0 == "/" })
+            .first
+            .map(String.init) ?? ""
+        let decoded = (tail.removingPercentEncoding ?? tail).trimmingCharacters(in: .whitespacesAndNewlines)
+        return decoded.isEmpty ? nil : decoded
+    }
+
+    private static func queryParams(from rawURL: String) -> [String: String] {
+        var result: [String: String] = [:]
+        var stack: [String] = [rawURL]
+        var visited = Set<String>()
+        while let current = stack.popLast(), visited.insert(current).inserted {
+            let normalized = current.hasPrefix("#") ? String(current.dropFirst()) : current
+            let prefixed = (normalized.contains("?") && !normalized.hasPrefix("/") && !normalized.hasPrefix("http"))
+                ? "/" + normalized
+                : normalized
+            let comps = URLComponents(string: prefixed)
+                ?? prefixed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed).flatMap(URLComponents.init(string:))
+            var pairs: [(String, String)] = []
+            if let items = comps?.queryItems {
+                pairs = items.map { ($0.name, $0.value ?? "") }
+            } else if let qIndex = normalized.firstIndex(of: "?") {
+                let queryPart = String(normalized[normalized.index(after: qIndex)...])
+                pairs = queryPart.split(separator: "&").compactMap { entry in
+                    let parts = entry.split(separator: "=", maxSplits: 1).map(String.init)
+                    guard parts.count == 2 else { return nil }
+                    return (parts[0].removingPercentEncoding ?? parts[0], parts[1])
+                }
+            }
+            for (key, rawVal) in pairs {
+                let val = rawVal.removingPercentEncoding ?? rawVal
+                if !val.isEmpty, result[key] == nil {
+                    result[key] = val
+                }
+                if key == "url", !val.isEmpty {
+                    stack.append(val)
+                }
+                if key == "extraData",
+                   let data = val.data(using: .utf8),
+                   let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    for (k, v) in dict {
+                        if let str = v as? String, !str.isEmpty, result[k] == nil {
+                            result[k] = str
+                        }
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    private static func isSubTopicURL(_ url: String) -> Bool {
+        let lower = url.lowercased()
+        return lower.contains("multitagfeedlist")
+            || lower.contains("tagfeedlist")
+            || lower.contains("devicefeedlist")
+            || lower.contains("fabtargetnode")
+    }
+
+    private static func isRatingTab(title: String, url: String) -> Bool {
+        let lower = url.lowercased()
+        return title.contains("评分")
+            || title.contains("点评")
+            || lower.contains("noderatinglist")
+            || lower.contains("type=rating")
+    }
+
+    private static func isArticleTab(title: String, url: String) -> Bool {
+        let lower = url.lowercased()
+        return title.contains("图文") || lower.contains("feedarticle")
+    }
+
+    private static func isErshouTab(title: String, url: String) -> Bool {
+        let lower = url.lowercased()
+        return title.contains("二手") || title.contains("闲置") || lower.contains("ershou")
+    }
+}
+
 public enum ComposeMode: Identifiable, Sendable {
     case newFeed
+    case contextualFeed(ComposeTargetContext)
     case forward(FeedItem)
     case replyToFeed(feedID: String, authorName: String)
     case replyToComment(targetID: String, replyToName: String)
 
+    public var targetContext: ComposeTargetContext? {
+        if case let .contextualFeed(context) = self {
+            return context
+        }
+        return nil
+    }
+
+    public var isNewFeed: Bool {
+        switch self {
+        case .newFeed, .contextualFeed: return true
+        default: return false
+        }
+    }
+
     public var id: String {
         switch self {
         case .newFeed: return "newFeed"
+        case let .contextualFeed(ctx):
+            return "newFeed-\(ctx.kind?.rawValue ?? "none")-\(ctx.id)-\(ctx.defaultSubTabID)-\(ctx.preferredPublishKind.rawValue)-\(ctx.defaultTags.joined(separator: ","))"
         case let .forward(feed): return "forward-\(feed.id)"
         case let .replyToFeed(id, _): return "replyFeed-\(id)"
         case let .replyToComment(id, _): return "replyComment-\(id)"

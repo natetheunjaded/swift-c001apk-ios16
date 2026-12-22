@@ -3,6 +3,7 @@ import SwiftUI
 
 public struct HomeView: View {
     @EnvironmentObject private var appState: AppState
+    @AppStorage(SettingsStore.categoryWheelVerticalOffsetRatioKey) private var wheelVerticalOffsetRatio: Double = 0.0
     @StateObject private var viewModel = HomeFeedViewModel()
     @StateObject private var followViewModel = FollowViewModel()
     @State private var selectedDisplayTab: HomeDisplayTab?
@@ -113,30 +114,6 @@ public struct HomeView: View {
         .accessibilityLabel("消息")
     }
 
-    @ViewBuilder
-    private var homePublishFABOverlay: some View {        if !appState.settings.hideHomePublishButton {
-            HomePublishFAB(fabState: fabState) {
-                openComposeOrLogin()
-            }
-            .padding(.trailing, 16)
-            .padding(.bottom, 12 + fabMissingTabInset)
-        }
-    }
-
-    private var fabMissingTabInset: CGFloat {
-        let navNotEmpty = !appState.homeNavigationPath.isEmpty
-        let tabHidden = appState.isTabBarHidden(for: .home)
-        let shouldPreserveTabInset = navNotEmpty || isHoldingTabInsetForReturn || tabHidden
-        return shouldPreserveTabInset ? max(0, lastRootBottomInset - currentSafeAreaBottom) : 0
-    }
-
-    private func openComposeOrLogin() {
-        if appState.accounts.isLoggedIn {
-            appState.composeMode = .newFeed
-        } else {
-            appState.showLoginSheet = true
-        }
-    }
 
     private var resolvedActiveDisplayTab: HomeDisplayTab {
         let tabs = appState.settings.homeTabConfig.visibleDisplayTabs
@@ -334,6 +311,9 @@ public struct HomeView: View {
         .onChange(of: followViewModel.segment) { _ in
             self.handleFollowSegmentChange()
         }
+        .onChange(of: appState.settings.autoExpandCategoryWheelOnScroll) { enabled in
+            fabState.syncAutoExpandWheel(enabled, activePageID: pageID(for: activeDisplayTab))
+        }
         .task(id: accountAvatarsTaskID) {
             await self.loadMenuAvatars()
         }
@@ -419,7 +399,18 @@ public struct HomeView: View {
             isWheelFocused = false
         }
         .overlay(alignment: .bottomTrailing) {
-            homePublishFABOverlay
+            if !appState.settings.hideHomePublishButton {
+                FloatingPublishButton {
+                    if appState.accounts.isLoggedIn {
+                        appState.composeMode = currentHomePublishMode(for: activeDisplayTab)
+                    } else {
+                        appState.showLoginSheet = true
+                    }
+                }
+                .padding(.trailing, 16)
+                .padding(.bottom, 12 + missingTabInset)
+                .zIndex(50)
+            }
         }
         .overlay {
             if !wheelKey.isEmpty {
@@ -427,15 +418,21 @@ public struct HomeView: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            let wheelBottomInset = 12 + missingTabInset + (appState.settings.hideHomePublishButton ? 0 : 54)
+            let minWheelBottomInset = 12 + missingTabInset + (appState.settings.hideHomePublishButton ? 0 : 58)
+            let itemCount = wheelItemCount(for: activeDisplayTab)
+            let compactHeight = WheelHostView.compactWheelHeight(itemCount: itemCount, maxAvailableHeight: homeContainerHeight)
+            let wheelBottomInset = CategoryWheelLayout.bottomPadding(
+                containerHeight: homeContainerHeight, wheelHeight: compactHeight,
+                minBottomInset: minWheelBottomInset, verticalRatio: wheelVerticalOffsetRatio
+            )
+            let focusBounds = CategoryWheelLayout.focusVerticalBounds(
+                containerHeight: homeContainerHeight, wheelHeight: compactHeight,
+                bottomPadding: wheelBottomInset, minBottomInset: minWheelBottomInset
+            )
             Group {
                 if !wheelKey.isEmpty {
-                    homeBottomWheel(for: activeDisplayTab, proxy: proxy)
-                        .transition(
-                            .opacity
-                                .combined(with: .scale(scale: 0.84, anchor: .bottomTrailing))
-                                .combined(with: .offset(y: 10))
-                        )
+                    homeBottomWheel(for: activeDisplayTab, proxy: proxy, focusAbove: focusBounds.above, focusBelow: focusBounds.below)
+                        .transition(.opacity.combined(with: .scale(scale: 0.84, anchor: .bottomTrailing)).combined(with: .offset(y: 10)))
                 }
             }
             .animation(.spring(response: 0.36, dampingFraction: 0.85), value: wheelKey)
@@ -458,6 +455,7 @@ public struct HomeView: View {
         } else {
             pendingAlignmentTab = nil
         }
+        fabState.syncAutoExpandWheel(appState.settings.autoExpandCategoryWheelOnScroll, activePageID: pageID(for: target))
     }
 
     private func handleHomeDoubleTap(proxy: ScrollViewProxy, activeDisplayTab: HomeDisplayTab) {
@@ -546,26 +544,48 @@ public struct HomeView: View {
         return ""
     }
 
+    private func wheelItemCount(for displayTab: HomeDisplayTab) -> Int {
+        guard case let .builtin(builtinTab) = displayTab else { return 0 }
+        if builtinTab == .follow {
+            return FollowSegment.allCases.count
+        }
+        return viewModel.subCategoriesByTab[builtinTab]?.count ?? 0
+    }
+
     @ViewBuilder
-    private func homeBottomWheel(for displayTab: HomeDisplayTab, proxy: ScrollViewProxy) -> some View {
+    private func homeBottomWheel(
+        for displayTab: HomeDisplayTab,
+        proxy: ScrollViewProxy,
+        focusAbove: CGFloat,
+        focusBelow: CGFloat
+    ) -> some View {
         if case let .builtin(builtinTab) = displayTab {
             if builtinTab == .follow {
-                followSegmentWheel(proxy: proxy)
+                followSegmentWheel(proxy: proxy, focusAbove: focusAbove, focusBelow: focusBelow)
                     .id(builtinTab)
             } else if let subCategories = viewModel.subCategoriesByTab[builtinTab], subCategories.count > 1 {
-                subCategoryWheel(categories: subCategories, for: builtinTab, proxy: proxy)
-                    .id(builtinTab)
+                subCategoryWheel(
+                    categories: subCategories,
+                    for: builtinTab,
+                    proxy: proxy,
+                    focusAbove: focusAbove,
+                    focusBelow: focusBelow
+                )
+                .id(builtinTab)
             }
         }
     }
 
-    private func followSegmentWheel(proxy: ScrollViewProxy) -> some View {
+    private func followSegmentWheel(proxy: ScrollViewProxy, focusAbove: CGFloat, focusBelow: CGFloat) -> some View {
         CategoryWheelDock(
             items: FollowSegment.allCases,
             selection: followViewModel.segment,
             titleProvider: { $0.rawValue },
             isEdgeMinimized: fabState.isWheelEdgeMinimized,
-            maxExpandedHeight: max(220, homeContainerHeight - (appState.settings.hideHomePublishButton ? 0 : 54)),
+            maxExpandedHeight: homeContainerHeight,
+            availableFocusAbove: focusAbove,
+            availableFocusBelow: focusBelow,
+            verticalRatio: wheelVerticalOffsetRatio,
             onSelect: { seg in
                 withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
                     followViewModel.segment = seg
@@ -589,13 +609,22 @@ public struct HomeView: View {
         )
     }
 
-    private func subCategoryWheel(categories: [HomeSection], for tab: HomeTabType, proxy: ScrollViewProxy) -> some View {
+    private func subCategoryWheel(
+        categories: [HomeSection],
+        for tab: HomeTabType,
+        proxy: ScrollViewProxy,
+        focusAbove: CGFloat,
+        focusBelow: CGFloat
+    ) -> some View {
         CategoryWheelDock(
             items: categories,
             selection: viewModel.selectedSubCategoryByTab[tab],
             titleProvider: \.title,
             isEdgeMinimized: fabState.isWheelEdgeMinimized,
-            maxExpandedHeight: max(220, homeContainerHeight - (appState.settings.hideHomePublishButton ? 0 : 54)),
+            maxExpandedHeight: homeContainerHeight,
+            availableFocusAbove: focusAbove,
+            availableFocusBelow: focusBelow,
+            verticalRatio: wheelVerticalOffsetRatio,
             onSelect: { item in
                 fabState.expandForScrollToTop(pageID: HomeDisplayTab.builtin(tab).id)
                 Task { await viewModel.selectSubCategory(item, for: tab, appState: appState) }
@@ -1239,10 +1268,24 @@ struct RootTabsEditorSheet: View {
 @MainActor
 private final class HomeFabState: ObservableObject {
     @Published var isCollapsed = false
-    @Published var isWheelEdgeMinimized = false
+    @Published var isWheelEdgeMinimized = !SettingsStore.isAutoExpandCategoryWheelEnabled
     @Published var offsetsByPageID: [String: CGFloat] = [:]
     private var isAtBottomByPageID: [String: Bool] = [:]
     private var manualWheelExpandFloorByPageID: [String: CGFloat] = [:]
+    private var autoExpandWheelOnScroll = SettingsStore.isAutoExpandCategoryWheelEnabled
+
+    func syncAutoExpandWheel(_ enabled: Bool, activePageID: String) {
+        guard autoExpandWheelOnScroll != enabled else { return }
+        autoExpandWheelOnScroll = enabled
+        if enabled {
+            syncForActivePage(pageID: activePageID)
+        } else {
+            manualWheelExpandFloorByPageID.removeAll()
+            if !isWheelEdgeMinimized {
+                isWheelEdgeMinimized = true
+            }
+        }
+    }
 
     func recordScroll(
         pageID: String,
@@ -1262,11 +1305,16 @@ private final class HomeFabState: ObservableObject {
         }
 
         if newOffset <= 18 || isAtBottom {
-            manualWheelExpandFloorByPageID[pageID] = (isAtBottom && newOffset > 18) ? newOffset : nil
-            if isWheelEdgeMinimized { isWheelEdgeMinimized = false }
+            if autoExpandWheelOnScroll {
+                manualWheelExpandFloorByPageID[pageID] = (isAtBottom && newOffset > 18) ? newOffset : nil
+                if isWheelEdgeMinimized { isWheelEdgeMinimized = false }
+            } else if !isWheelEdgeMinimized {
+                let nextFloor = (isAtBottom && newOffset > 18) ? newOffset : 0
+                manualWheelExpandFloorByPageID[pageID] = min(manualWheelExpandFloorByPageID[pageID] ?? nextFloor, nextFloor)
+            }
         } else if delta > 0 {
             let canMinimizeFromFloor = manualWheelExpandFloorByPageID[pageID].map { newOffset >= $0 + 28 }
-                ?? (newOffset > 44 && delta > 2)
+                ?? (autoExpandWheelOnScroll ? (newOffset > 44 && delta > 2) : true)
             if canMinimizeFromFloor {
                 manualWheelExpandFloorByPageID[pageID] = nil
                 if !isWheelEdgeMinimized { isWheelEdgeMinimized = true }
@@ -1285,11 +1333,15 @@ private final class HomeFabState: ObservableObject {
         if isCollapsed != shouldCollapse {
             isCollapsed = shouldCollapse
         }
-        let shouldMinimizeWheel = (currentOffset > 60) && !atBottom
-        if isWheelEdgeMinimized != shouldMinimizeWheel {
-            isWheelEdgeMinimized = shouldMinimizeWheel
-        }
-        if atBottom && currentOffset > 18 {
+        if autoExpandWheelOnScroll {
+            let shouldMinimizeWheel = (currentOffset > 60) && !atBottom
+            if isWheelEdgeMinimized != shouldMinimizeWheel {
+                isWheelEdgeMinimized = shouldMinimizeWheel
+            }
+            if atBottom && currentOffset > 18 {
+                manualWheelExpandFloorByPageID[pageID] = currentOffset
+            }
+        } else if !isWheelEdgeMinimized {
             manualWheelExpandFloorByPageID[pageID] = currentOffset
         }
     }
@@ -1297,12 +1349,16 @@ private final class HomeFabState: ObservableObject {
     func expandForScrollToTop(pageID: String) {
         offsetsByPageID[pageID] = 0
         isAtBottomByPageID[pageID] = false
-        manualWheelExpandFloorByPageID[pageID] = nil
         if isCollapsed {
             isCollapsed = false
         }
-        if isWheelEdgeMinimized {
-            isWheelEdgeMinimized = false
+        if autoExpandWheelOnScroll {
+            manualWheelExpandFloorByPageID[pageID] = nil
+            if isWheelEdgeMinimized {
+                isWheelEdgeMinimized = false
+            }
+        } else {
+            manualWheelExpandFloorByPageID[pageID] = isWheelEdgeMinimized ? nil : 0
         }
     }
 
@@ -1321,36 +1377,21 @@ private final class HomeFabState: ObservableObject {
     }
 }
 
-private struct HomePublishFAB: View {
-    @ObservedObject var fabState: HomeFabState
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: fabState.isCollapsed ? 0 : 6) {
-                Image(systemName: "square.and.pencil")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 22, height: 22)
-                if !fabState.isCollapsed {
-                    Text("发布动态")
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .fixedSize()
-                        .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .leading)))
-                }
+extension HomeView {
+    private func currentHomePublishMode(for displayTab: HomeDisplayTab) -> ComposeMode {
+        switch displayTab {
+        case let .builtin(tab):
+            let sub = viewModel.selectedSubCategoryByTab[tab]
+            if let ctx = ComposeContextResolver.forHomeTab(tab: tab, selectedSubCategory: sub) {
+                return .contextualFeed(ctx)
             }
-            .padding(.horizontal, fabState.isCollapsed ? 11 : 16)
-            .frame(minWidth: 44, minHeight: 44, maxHeight: 44)
-            .background(Color.black.opacity(0.001), in: Capsule())
-            .clipShape(Capsule())
-            .contentShape(Capsule())
-            .compatGlassCapsule(interactive: true)
-            .foregroundStyle(Color.accentColor)
+            return .newFeed
+        case let .server(sTab):
+            if let ctx = ComposeContextResolver.forPage(link: sTab.url, pageTitle: sTab.title, activeTab: nil, metadata: nil) {
+                return .contextualFeed(ctx)
+            }
+            return .newFeed
         }
-        .buttonStyle(.plain)
-        .contentShape(Capsule())
-        .zIndex(50)
-        .animation(.spring(response: 0.24, dampingFraction: 0.85), value: fabState.isCollapsed)
     }
 }
 

@@ -27,6 +27,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>用于在发布二手闲置动态时获取当前所在城市与交易位置。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>用于保存动态中的图片和实况照片到系统相册。</string>
 	<key>NSPhotoLibraryUsageDescription</key>

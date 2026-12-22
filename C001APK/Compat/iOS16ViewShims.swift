@@ -381,6 +381,19 @@ extension View {
     }
 
     @ViewBuilder
+    public func compatScrollEdgeEffectHidden(_ hidden: Bool = true) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.scrollEdgeEffectHidden(hidden)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
+    @ViewBuilder
     public func compatOnVerticalScrollMetrics(
         _ action: @escaping (_ oldMetrics: VerticalScrollMetrics, _ newMetrics: VerticalScrollMetrics) -> Void
     ) -> some View {

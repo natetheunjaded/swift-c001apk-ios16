@@ -61,7 +61,25 @@ public struct SettingsView: View {
                 }
 
                 Toggle("滑动时自动收起底栏", isOn: $settings.autoMinimizeTabBarOnScroll)
-                Toggle("不写东西（隐藏主页发布按钮）", isOn: $settings.hideHomePublishButton)
+                Toggle("分类提示条是否自动展开", isOn: $settings.autoExpandCategoryWheelOnScroll)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("分类滚轮右侧位置")
+                        Spacer()
+                        Text("\(Int((settings.categoryWheelVerticalOffsetRatio * 100).rounded()))%")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(value: $settings.categoryWheelVerticalOffsetRatio, in: 0.0...1.0, step: 0.05)
+                    HStack {
+                        Text("默认底部 (0%)")
+                        Spacer()
+                        Text("顶栏下方 (100%)")
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
+                Toggle("不写东西（隐藏发布按钮）", isOn: $settings.hideHomePublishButton)
                 Toggle("触感反馈", isOn: $settings.enableHapticFeedback)
             }
 

@@ -21,6 +21,8 @@ public struct FeedDetailView: View {
     @State private var articleShareImageURL: URL?
     @State private var showCollapsedNavToolbar = false
     @State private var scrollToTopTrigger = 0
+    @State private var scrollToCommentsTrigger = 0
+    @State private var lastCommentLongPressAt: Date = .distantPast
     @State private var didScrollToInitialComments = false
     @State private var showDeleteFeedConfirmation = false
 
@@ -249,6 +251,21 @@ public struct FeedDetailView: View {
                     engagementMode = .history(feed.id)
                 } label: {
                     Label("编辑记录", systemImage: "clock.arrow.circlepath")
+                }
+            }
+            if feed.kind == .question {
+                Button {
+                    if appState.accounts.isLoggedIn {
+                        let qid = feed.questionID.isEmpty ? feed.id : feed.questionID
+                        let qTitle = feed.questionTitle.isEmpty ? feed.messageTitle : feed.questionTitle
+                        appState.composeMode = .contextualFeed(
+                            ComposeContextResolver.forQuestion(id: qid, title: qTitle)
+                        )
+                    } else {
+                        appState.showLoginSheet = true
+                    }
+                } label: {
+                    Label("回答此问题", systemImage: "square.and.pencil")
                 }
             }
             if !feed.uid.isEmpty && feed.uid == appState.accounts.activeUID {
@@ -514,6 +531,12 @@ public struct FeedDetailView: View {
                     proxy.scrollTo("feed-detail-top", anchor: .top)
                 }
             }
+            .onChange(of: scrollToCommentsTrigger) { _ in
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                    proxy.scrollTo("feed-detail-comments", anchor: .top)
+                }
+            }
             .task(id: viewModel.isResolvingInitialDetail) {
                 guard scrollToComments,
                       !didScrollToInitialComments,
@@ -589,6 +612,7 @@ public struct FeedDetailView: View {
                 .compatGlassCapsule(interactive: true)
 
                 Button {
+                    guard Date().timeIntervalSince(lastCommentLongPressAt) > 0.6 else { return }
                     if appState.accounts.isLoggedIn {
                         appState.composeMode = .replyToFeed(feedID: feed.id, authorName: feed.username)
                     } else {
@@ -603,7 +627,15 @@ public struct FeedDetailView: View {
                         .compatGlassCircle(interactive: true)
                 }
                 .buttonStyle(.plain)
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.35)
+                        .onEnded { _ in
+                            lastCommentLongPressAt = Date()
+                            scrollToCommentsTrigger &+= 1
+                        }
+                )
                 .accessibilityLabel("写评论")
+                .accessibilityHint("长按跳转至评论区")
             }
         }
     }

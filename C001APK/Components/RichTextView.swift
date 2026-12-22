@@ -36,7 +36,7 @@ public struct RichTextView: UIViewRepresentable {
     }
 
     public func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
+        let view = RichUITextView()
         view.isEditable = false
         view.isSelectable = isSelectableText
         view.isScrollEnabled = false
@@ -72,6 +72,10 @@ public struct RichTextView: UIViewRepresentable {
             coord.lastTextColor = textColor
             coord.cachedSizeWidth = 0
             coord.cachedSize = nil
+            if let richView = uiView as? RichUITextView {
+                richView.lastTouchLocation = nil
+                richView.lastTouchTimestamp = 0
+            }
             uiView.textContainer.maximumNumberOfLines = maxLines
             uiView.attributedText = RichTextRenderer.attributedString(
                 html: html,
@@ -144,7 +148,9 @@ public struct RichTextView: UIViewRepresentable {
                 let offset = textView.offset(from: textView.beginningOfDocument, to: position)
                 let candidates = [offset, max(0, offset - 1)]
                 for idx in candidates where idx >= 0 && idx < textView.attributedText.length {
-                    if let link = textView.attributedText.attribute(.link, at: idx, effectiveRange: nil) {
+                    var effectiveRange = NSRange(location: NSNotFound, length: 0)
+                    if let link = textView.attributedText.attribute(.link, at: idx, effectiveRange: &effectiveRange) {
+                        guard isPoint(point, nearRange: effectiveRange, in: textView) else { continue }
                         if let url = link as? URL { return url }
                         if let str = link as? String, let url = URL(string: str) { return url }
                     }
@@ -153,12 +159,103 @@ public struct RichTextView: UIViewRepresentable {
             return nil
         }
 
+        private func isPoint(_ point: CGPoint, nearRange range: NSRange, in textView: UITextView) -> Bool {
+            let visibleRange = trimmedVisibleRange(range, in: textView.attributedText)
+            guard visibleRange.location != NSNotFound, visibleRange.length > 0 else { return false }
+
+            let containerPoint = CGPoint(
+                x: point.x - textView.textContainerInset.left,
+                y: point.y - textView.textContainerInset.top
+            )
+
+            if let tlm = textView.textLayoutManager {
+                let docStart = tlm.documentRange.location
+                if let startLoc = tlm.location(docStart, offsetBy: visibleRange.location),
+                   let endLoc = tlm.location(startLoc, offsetBy: visibleRange.length),
+                   let nsTextRange = NSTextRange(location: startLoc, end: endLoc) {
+                    tlm.ensureLayout(for: nsTextRange)
+                    var matched = false
+                    var foundSegment = false
+                    tlm.enumerateTextSegments(in: nsTextRange, type: .standard, options: []) { _, frame, _, _ in
+                        guard !frame.isNull, !frame.isEmpty, frame.width > 0.5, frame.height > 0.5 else {
+                            return true
+                        }
+                        foundSegment = true
+                        if frame.insetBy(dx: -4, dy: -4).contains(containerPoint) {
+                            matched = true
+                            return false
+                        }
+                        return true
+                    }
+                    if foundSegment {
+                        return matched
+                    }
+                }
+            }
+
+            if let start = textView.position(from: textView.beginningOfDocument, offset: visibleRange.location),
+               let end = textView.position(from: start, offset: visibleRange.length),
+               let textRange = textView.textRange(from: start, to: end) {
+                let rects = textView.selectionRects(for: textRange)
+                for sel in rects {
+                    let converted = textView.convert(sel.rect, from: textView.textInputView)
+                    guard !converted.isNull, !converted.isEmpty, converted.width > 0.5, converted.height > 0.5 else {
+                        continue
+                    }
+                    if converted.insetBy(dx: -4, dy: -4).contains(point) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        private func trimmedVisibleRange(_ range: NSRange, in attrText: NSAttributedString) -> NSRange {
+            guard range.location != NSNotFound,
+                  range.length > 0,
+                  NSMaxRange(range) <= attrText.length else {
+                return NSRange(location: NSNotFound, length: 0)
+            }
+            let nsText = attrText.string as NSString
+            var start = range.location
+            var end = NSMaxRange(range)
+            let trimSet = CharacterSet.whitespacesAndNewlines
+            while start < end {
+                if let scalar = UnicodeScalar(nsText.character(at: start)), trimSet.contains(scalar) {
+                    start += 1
+                } else {
+                    break
+                }
+            }
+            while end > start {
+                if let scalar = UnicodeScalar(nsText.character(at: end - 1)), trimSet.contains(scalar) {
+                    end -= 1
+                } else {
+                    break
+                }
+            }
+            return NSRange(location: start, length: max(0, end - start))
+        }
+
+        @available(iOS 17, *)
+        private func shouldAllowTextItemInteraction(for textItem: UITextItem, in textView: UITextView) -> Bool {
+            guard let richView = textView as? RichUITextView,
+                  let touchPoint = richView.lastTouchLocation,
+                  ProcessInfo.processInfo.systemUptime - richView.lastTouchTimestamp < 2.0 else {
+                return true
+            }
+            return isPoint(touchPoint, nearRange: textItem.range, in: textView)
+        }
+
         @available(iOS 17, *)
         public func textView(
             _ textView: UITextView,
             primaryActionFor textItem: UITextItem,
             defaultAction: UIAction
         ) -> UIAction? {
+            guard shouldAllowTextItemInteraction(for: textItem, in: textView) else {
+                return nil
+            }
             if case let .link(url) = textItem.content {
                 return UIAction { [weak self] _ in
                     Task { @MainActor [weak self] in
@@ -168,5 +265,30 @@ public struct RichTextView: UIViewRepresentable {
             }
             return defaultAction
         }
+
+        public func textView(
+            _ textView: UITextView,
+            menuConfigurationFor textItem: UITextItem,
+            defaultMenu: UIMenu
+        ) -> UITextItem.MenuConfiguration? {
+            guard shouldAllowTextItemInteraction(for: textItem, in: textView) else {
+                return nil
+            }
+            return UITextItem.MenuConfiguration(menu: defaultMenu)
+        }
+    }
+}
+
+private final class RichUITextView: UITextView {
+    var lastTouchLocation: CGPoint?
+    var lastTouchTimestamp: TimeInterval = 0
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        if hit != nil {
+            lastTouchLocation = point
+            lastTouchTimestamp = ProcessInfo.processInfo.systemUptime
+        }
+        return hit
     }
 }
