@@ -21,7 +21,7 @@ jobs:
   build-unsigned-ipa:
     name: Build & Package Unsigned IPA
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Checkout Repository
@@ -78,7 +78,10 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             DEVELOPMENT_TEAM="" \
-            COMPILER_INDEX_STORE_ENABLE=NO | tee "$RUNNER_TEMP/xcodebuild.log"
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            SWIFT_COMPILATION_MODE=singlefile \
+            SWIFT_OPTIMIZATION_LEVEL=-Osize \
+            DEBUG_INFORMATION_FORMAT=dwarf | tee "$RUNNER_TEMP/xcodebuild.log"
 
       - name: Package Unsigned IPA
         run: |
