@@ -2728,7 +2728,7 @@ public struct PinnedEntityHeaderOverlay<TabKey: Hashable, Header: View, TabStrip
         .onAppear {
             coordinator.syncAutoExpandWheel(appState.settings.autoExpandCategoryWheelOnScroll)
         }
-        .onChange(of: appState.settings.autoExpandCategoryWheelOnScroll) { _, enabled in
+        .onChange(of: appState.settings.autoExpandCategoryWheelOnScroll) { enabled in
             coordinator.syncAutoExpandWheel(enabled)
         }
     }
